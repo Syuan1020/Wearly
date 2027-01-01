@@ -52,15 +52,17 @@
    if(entry){
     const items=entry.ids.map(id=>s.items.find(i=>i.id===id))
     const unavailable=items.some(i=>!i||i.wash)
+    const recategorized=items.some((i,n)=>i&&i.slot!==outfitSlots[n])
     const info=document.createElement('div')
-    info.innerHTML='<p>'+entry.names.map(esc).join(' ＋ ')+'</p><div style="display:grid;grid-template-columns:repeat(3,1fr);gap:5px">'+items.map(i=>i?photo(i):'<small>已移除</small>').join('')+'</div><small>'+esc(unavailable?'單品已移除或送洗，請重新安排。':entry.why)+'</small>'
+    const reason=unavailable?'單品已移除或送洗，請重新安排。':recategorized?'單品分類已變更，請重新安排。':entry.why
+    info.innerHTML='<p>'+items.map((i,n)=>esc(i?.name??entry.names[n])).join(' ＋ ')+'</p><div style="display:grid;grid-template-columns:repeat('+items.length+',1fr);gap:5px">'+items.map(i=>i?photo(i):'<small>已移除</small>').join('')+'</div><small>'+esc(reason)+'</small>'
     card.append(info)
     const label=document.createElement('label')
     label.innerHTML='<input class="fixed" type="checkbox"> 鎖定當天'
     const box=label.firstChild;box.checked=!!lock
     box.onchange=()=>update('weekLock',{day:key,locked:box.checked})
     controls.append(label)
-    if(!unavailable){
+    if(!unavailable&&!recategorized){
      btn('試穿',()=>fitting(entry.ids))
      if(key===iso(new Date())){
       const worn=s.logs.some(l=>l.kind==='穿過'&&l.day===key&&l.ids.join()===entry.ids.join())

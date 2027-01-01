@@ -13,7 +13,37 @@ function sample(g){
   r+=d.data[j];a+=d.data[j+1];b+=d.data[j+2];n++
  }
  const color=n?[r/n,a/n,b/n]:[125,134,129]
- return {d,color,rows:tailoring.tones(d,color),name:g.i.name,sx:g.sx/100,sy:g.sy/100}
+ const name=g.i.name,description=name+' '+(g.i.tags||'')
+ const fabric={name,sx:g.sx/100,sy:g.sy/100}
+ const panel=(left,right,top=0,bottom=1)=>tailoring.panel(d,color,{left,right,top,bottom})
+ if(g.i.slot==='上衣'){
+  fabric.sleeveless=/背心|無袖|tank|sleeveless/i.test(description)
+  fabric.long=!/短袖|short sleeve/i.test(description)&&/長袖|外套|襯衫|毛衣|針織|jacket|sweater|long sleeve/i.test(description)
+  // Read the torso width at the lower hem, where the sleeves usually
+  // separate. Fall back to a proportional cut if the mask is unbroken.
+  const margin=fabric.sleeveless ? .04 : tailoring.shirtMargin(d)
+  fabric.body=panel(margin,1-margin,.015,.935)
+  if(!fabric.sleeveless){
+   const cuff=fabric.long ? .88 : .4
+   fabric.sides=[panel(0,margin,.24,cuff),panel(1-margin,1,.24,cuff)]
+  }
+ }else if(g.i.slot==='下身'){
+  fabric.skirt=/裙|skirt/i.test(description)
+  fabric.short=/短褲|shorts/i.test(description)
+  if(fabric.skirt)fabric.body=panel(0,1,0,.97)
+  else{
+   const cuff=fabric.short ? .91 : .965
+   fabric.sides=[panel(0,.5,0,cuff),panel(.5,1,0,cuff)]
+  }
+ }else{
+  // The fitting room already estimates this from the aspect ratio. Honour
+  // its manual override for wide photos containing two shoes.
+  if($('pair').checked){
+   const shoe=panel(0,1)
+   fabric.sides=[shoe,{...shoe,mirror:true}]
+  }else fabric.sides=[panel(0,.5),panel(.5,1)]
+ }
+ return fabric
 }
 // Forward kinematics in model coordinates. Apply joint rotations to copies of the
 // relaxed cloth so the cached rest state and material coordinates never drift.
@@ -58,7 +88,9 @@ function rig(s,shoulderX,hip,seat){
    const elbow=s+137,root=s+21
    pitch(elbow,bend*smooth((v-elbow+22)/44))
    pitch(root,-swing*.7*smooth((v-root+10)/28))
-   const a=side*raise*rad*smooth((v-root+12)/32),u=x-side*(arm-6),h=y-root
+   // Rotate the whole sleeve cap about the shoulder. Only the centre
+   // point of the shoulder guide stays fixed on the torso.
+   const a=x===0?0:side*raise*rad,u=x-side*(arm-6),h=y-root
    x=side*(arm-6)+Math.cos(a)*u+Math.sin(a)*h
    y=root+Math.cos(a)*h-Math.sin(a)*u
    if(cloth)y+=Math.sin((v-elbow)*.48)*Math.exp(-(((v-elbow)/24)**2))*bend*.024
@@ -112,16 +144,19 @@ function render(){
  const skeleton=rig(s,shoulderX,hip,seat)
  currentRig=skeleton.bones
  let part='',sideId=0
- function solid(rows,mat,uRadius=1,start=0,end=1,offset=0,sleeve=false){
+ function solid(rows,mat,start=0,end=1){
   const material=mat&&mat!==shoes?$(mat===bottom?'meshLowerFabric':'meshFabric').value:'off'
-  const key=JSON.stringify([rows,D,material,E])
+  const trousers=!!mat&&mat===bottom&&part==='leg'
+  const key=JSON.stringify([rows,D,material,E,part,!!mat])
   let mesh=cache.get(key)
   if(!mesh){
    mesh=tailoring.surface(rows,D,material,E)
+   if(material!=='off')tailoring.drape(mesh.points,part,material,E)
+   if(trousers)tailoring.joinWaist(mesh.points,sideId,seat)
    if(cache.size>=64)cache.clear()
    cache.set(key,mesh)
   }
-  if(mat&&mat!==shoes&&!sleeve){
+  if(mat&&mat!==shoes&&part!=='arm'){
    const hem=mesh.points.slice(-36)
    const name=mat===top?'上衣':'下身'
    const y=hem[0].v
@@ -129,7 +164,8 @@ function render(){
   }
   const posed=part?{faces:mesh.faces,points:mesh.points.map(vertex=>skeleton.move(vertex,part,sideId||Math.sign(vertex.x),!!mat))}:mesh
   meshes.push(posed)
-  layers.push([posed,mat,uRadius,start,end,offset])
+  const texture=mat?.sides&&sideId?mat.sides[sideId<0?0:1]:mat?.body
+  layers.push([posed,texture,start,end])
  }
  const factor=(data,i,ref)=>data?.[i]?clamp(data[i]/ref,.82,1.18):1
  const headX=factor(p?.detail,0,63),headZ=factor(p?.sideDetail,0,74)
@@ -138,31 +174,55 @@ function render(){
  const waistX=front?clamp(front[2]*.46,hip*.64,hip*1.16):hip*.82
  const [zs,zc,zw,zh]=sideBands?sideBands.map(v=>clamp(.47*v,23,69)):[37,41,34,43]
  const body=[[s-4,0,18,20],[s+9,0,shoulderX*.89,zs*.85],[s+26,0,shoulderX,zs],[bust,0,chest,zc],[w-20,0,waistX,zw],[w,0,waistX,zw],[seat,0,hip,zh],[seat+26,0,hip*.79,zh*.77]]
- solid(body)
- const skirt=bottom&&/裙|skirt/i.test(bottom.name)
- const short=bottom&&/短褲|shorts/i.test(bottom.name)
- const hem=bottom?clamp(w+((skirt?504:short?400:637)-w)*bottom.sy,seat+40,643):626
- const pad=bottom?clamp(E+5+(bottom.sx-1)*32,3,31):0
- if(bottom){
-  part=skirt?'skirt':''
-  const belt=[[w-5,0,waistX+pad,zw+pad],[w+5,0,waistX+pad,zw+pad+2],[seat,0,hip+pad,zh+pad+2]]
-  solid(belt.concat(skirt?[[hem,0,hip+pad+32,Math.max(64,zh)+pad]]:[[seat+32,0,hip+pad-2,Math.max(41,zh*.92)+pad]]),bottom,hip+pad+(skirt?32:0),w-5,hem)
+ // End the covered body inside the garment so it cannot break through
+ // when the trouser panels split or the sleeve rotates with the arm.
+ if(bottom)body.splice(-2)
+ if(top)body.splice(0,3)
+ // Keep the midriff between a cropped or lifted hem and the waistband.
+ if(!top||!bottom||top.sy<1||$('tuck').checked)solid(body)
+ const skirt=bottom?.skirt,short=bottom?.short
+ const hem=bottom?clamp(w+((skirt?504:short?400:632)-w)*bottom.sy,seat+40,642):626
+ const pad=bottom?clamp(E*.7+4+(bottom.sx-1)*30,3,25):0
+ if(skirt){
+  part='skirt'
+  const belt=[[w-5,0,waistX+pad,zw+pad],[w+5,0,waistX+pad+1,zw+pad+2],[seat-10,0,hip+pad,zh+pad+2]]
+  const lower=[[hem-5,0,hip+pad+31,Math.max(64,zh)+pad],[hem,0,hip+pad+32,Math.max(64,zh)+pad+1]]
+  solid(belt.concat(lower),bottom,w-5,hem)
  }
  if(top){
   part='shirt'
-  const extra=clamp(7+E+(top.sx-1)*36,4,34),end=$('tuck').checked?w-5:clamp(s+(w+32-s)*top.sy,bust+10,seat+22)
-  const width=Math.max(chest,hip,waistX)+extra
-  solid([[s-7,0,18,22],[s+3,0,shoulderX+extra,zs+extra],[s+23,0,shoulderX+extra,zs+extra+4],[bust,0,chest+extra,zc+extra+3],...(end>w-12?[[w-15,0,waistX+extra,zw+extra+3]]:[]),[end,0,width+4,Math.max(zw,zh)+extra+4]],top,width+31,s-7,end)
+  const extra=clamp(6+E*.8+(top.sx-1)*36,4,30)
+  const end=$('tuck').checked?w-4:clamp(s+(w+30-s)*top.sy,bust+16,seat+22)
+  const overlap=bottom&&end>w ? pad+5 : 0
+  const width=Math.max(waistX+extra,hip+extra,hip+overlap)
+  const bottomDepth=Math.max(zw,zh)+Math.max(extra+2,overlap)
+  const rows=[[s-6,0,18,19],[s-3,0,24,25],[s+2,0,shoulderX*.69,zs*.89+extra],
+   [s+7,0,shoulderX+extra*.85,zs+extra],[s+28,0,shoulderX+extra*.65,zs+extra+3],
+   [bust,0,chest+extra,zc+extra+3]]
+  if(end>w)rows.push([w-18,0,waistX+extra+4,zw+extra+4])
+  rows.push([end-12,0,width+1,bottomDepth+1],[end-4,0,width,bottomDepth],[end,0,width+1,bottomDepth+1])
+  solid(rows,top,s-6,end)
  }
  for(const side of [-1,1]){
   part='arm';sideId=side
   const arm=shoulderX+15,hand=Math.max(arm+33,hip+42)
   const limb=rows=>rows.map(([y,x,...r])=>[y,side*x,...r])
-  solid(limb([[s+13,arm-12,8,11],[s+25,arm-4,19,22],[s+95,arm+10,15,17],[s+137,hand-11,14,15],[s+203,hand,9,10],[s+223,hand+2,11,13],[s+249,hand+4,5,6]]))
-  if(top&&!/背心|無袖|tank|sleeveless/i.test(top.name)){
-   const long=/長袖|外套|襯衫|毛衣|jacket|sweater|long sleeve/i.test(top.name)
-   const end=long?s+204:s+75
-   solid(limb([[s+3,arm-14,12,15],[s+13,arm-7,21+E,24+E],[s+26,arm-4,24+E,26+E],[s+75,arm+9,21+E,23+E],...(long?[[s+137,hand-11,18+E,18+E],[end,hand,13+E,14+E]]:[])]),top,arm+31,s-7,long?end:w+32,0,true)
+  const armRows=[[s+13,arm-12,8,11],[s+25,arm-4,19,22],[s+66,arm+5,17,19],
+   [s+95,arm+10,15,17],[s+137,hand-11,14,15],[s+163,hand-5,14,15],
+   [s+192,hand-2,10,11],[s+203,hand,9,10],[s+223,hand+2,10,14],[s+243,hand+4,7,10],
+   [s+249,hand+4,3,5],[s+250,hand+4,.1,.1]]
+  const sleeve=top&&!top.sleeveless
+  solid(limb(sleeve?armRows.slice(top.long?6:2):armRows))
+  if(sleeve){
+   const end=top.long?s+205:s+79
+   const looseness=clamp(E*.67+(top.sx-1)*8,0,13)
+   const cap=[[s+7,arm-24,8,11],[s+9,arm-18,16+looseness,20+looseness],[s+14,arm-10,21+looseness,23+looseness],
+    [s+25,arm-4,22+looseness,25+looseness],[s+46,arm,21+looseness,23+looseness]]
+   const cuff=top.long?[[s+110,hand-12,18+looseness,20+looseness],[s+137,hand-11,17+looseness,19+looseness],
+    [end-15,hand-2,14+looseness,15+looseness],[end-11,hand-2,13+looseness*.6,14+looseness*.6],
+    [end,hand,13+looseness*.6,14+looseness*.6]]:
+    [[end-4,arm+7,20+looseness,22+looseness],[end,arm+8,21+looseness,23+looseness]]
+   solid(limb(cap.concat(cuff)),top,s+6,end)
   }
   part='leg'
   const leg=hip/2+1
@@ -170,13 +230,28 @@ function render(){
   const thighZ=30*factor(p?.sideDetail,1,60)
   const calf=21*factor(p?.detail,2,42),calfZ=23*factor(p?.sideDetail,2,46)
   const ankle=12*factor(p?.detail,3,27),ankleZ=14*factor(p?.sideDetail,3,31)
-  solid(limb([[seat,leg,hip*.47,33],[seat+49,leg,thigh,thighZ],[477,leg+4,calf*.86,calfZ*.9],[525,leg+5,calf,calfZ,-3],[634,leg+7,ankle,ankleZ],[650,leg+7,14,17]]))
+  const legShape=[[seat,leg,hip*.47,33],[seat+49,leg,thigh,thighZ],[477,leg+4,calf*.86,calfZ*.9],
+   [525,leg+5,calf,calfZ,-3],[634,leg+7,ankle,ankleZ],[650,leg+7,14,17]]
+  if(!bottom||skirt||hem<637)solid(limb(legShape))
   if(bottom&&!skirt){
    const rad=Math.max(thigh,hip*.47)+pad
-   solid(limb([[seat-4,leg,rad,39+pad],[seat+26,leg,rad,Math.max(37,thighZ+3)+pad],[hem,leg+7,short?rad:Math.max(calf+4,24,rad-6),short?Math.max(32,thighZ)+pad:Math.max(29,calfZ+4)+pad]]),bottom,hip+pad+6,w-5,hem)
+   const ankleWidth=Math.max(ankle+5,rad-9)
+   const waistRadius=(waistX+pad)/2,hipRadius=(hip+pad)/2
+   const legRows=[[w-5,waistRadius,waistRadius,zw+pad],[w+6,waistRadius+1,waistRadius+1,zw+pad+2],
+    [seat-10,hipRadius,hipRadius,zh+pad],[seat+17,leg,rad,Math.max(34,thighZ+4)+pad],
+    [seat+32,leg,rad,thighZ+pad+3]]
+   if(hem>545){
+    legRows.push([477,leg+4,Math.max(calf+pad,rad-6),Math.max(26,calfZ+2)+pad],
+     [525,leg+5,Math.max(calf+pad,rad-6),calfZ+pad+2,-2])
+   }
+   const width=short?rad:ankleWidth,thickness=short?thighZ+pad+2:ankleZ+pad+7
+   if(hem>565)legRows.push([hem-24,leg+6,width+2,thickness+1],[hem-15,leg+7,width,thickness])
+   legRows.push([hem-6,leg+7,width,thickness],[hem,leg+7,width+1,thickness+1])
+   solid(limb(legRows),bottom,w-5,hem)
   }
   const foot=leg+7
-  solid(limb([[630,foot,14,16],[640,foot,18,27,7],[651,foot,20,40,18],[662,foot,20,42,19],[665,foot,18,39,19]]),shoes,20,630,665,side*foot)
+  solid(limb([[626,foot,14,18],[633,foot,17,20,1],[642,foot,18,26,7],
+   [650,foot,20,39,19],[656,foot,21,43,22],[663,foot,21,43,22],[666,foot,20,42,22]]),shoes,611,668)
  }
  $('fallReadout').textContent=fall.size?'衣襬平均下垂量（相對人台高度） '+Array.from(fall,([label,x])=>label+' '+(100*x.drop/645).toFixed(2)+'%').join(' · '):'僅顯示人台'
  scene=meshes
@@ -195,11 +270,12 @@ function render(){
   const opacity=.19*Math.max(0,1-((x-cx)/rx)**2-((y-cy)/ry)**2)
   for(let k=0;k<3;k++)pixels[(y*W+x)*4+k]*=1-opacity
  }
- const camera=pt=>({...pt,x:pt.x*zoom,y:pt.y*zoom+base,z:pt.z*zoom})
+ const camera=pt=>({x:pt.x*zoom,y:pt.y*zoom+base,z:pt.z*zoom,u:pt.u,v:pt.v,front:pt.front})
  for(const [mesh,...args] of layers){
   const display={points:mesh.points.map(camera),faces:mesh.faces}
   tailoring.draw(display,C,S,depth,pixels,W,H,...args)
  }
+ tailoring.contactShadows(depth,pixels,W,H)
  ctx.putImageData(frame,0,0)
  if($('poseBones').checked){
   ctx.save();ctx.strokeStyle='#176353';ctx.fillStyle='#f8d280';ctx.lineWidth=2.5
@@ -220,6 +296,7 @@ $('openMesh').onclick=()=>{
  $('meshLook').textContent=garments.map(g=>g.i.name).join(' · ')
  $('meshSource').textContent=activePerson()?.side?'雙照片模型 · 正面寬度與側面厚度':activePerson()?'正面輪廓 · 厚度為推估':'通用人台 · 可在照片建模載入全身照'
  $('meshReset').click()
+ turn(28)
  $('meshRoom').showModal()
 }
 $('closeMesh').onclick=()=>$('meshRoom').close()

@@ -173,6 +173,77 @@ class Tests(unittest.TestCase):
         f['rain']=145
         self.assertIn('error',self.post('weekPlan',**p))
 
+    def test_today_weather_ranks_and_explains_each_outfit(self):
+        def add(name, slot, tags=''):
+            return self.post('add',name=name,slot=slot,tags=tags,photo='data:image/jpeg;base64,AA==')['items'][0]['id']
+
+        shirt=add('藍襯衫','上衣','微涼')
+        shorts=add('白短褲','下身','炎熱')
+        waterproof=add('黑色步行鞋','鞋子','防水')
+        suede=add('麂皮鞋','鞋子','不防水')
+        params=dict(q='',temp=24,demo=False,locks={},learn=False)
+        dry=self.post('plan',**params)['looks'][0]
+        self.assertEqual(dry['ids'],[shirt,shorts,suede])
+        self.assertIn('藍襯衫',dry['weatherWhy'])
+        self.assertNotIn('可能下雨',dry['weatherWhy'])
+        self.assertEqual(dry['weatherDisplay'],dict(temp=24,climate='微涼',notes=['「藍襯衫」符合「微涼」標記。']))
+        plan=self.post('plan',**params,rainy=True,variable=True)
+        wet=plan['looks'][0]
+        self.assertEqual(wet['ids'],[shirt,shorts,waterproof])
+        self.assertIn('黑色步行鞋」有防水標記',wet['weatherWhy'])
+        self.assertIn('早晚溫差大',wet['weatherWhy'])
+        self.assertEqual(len(wet['weatherDisplay']['notes']),3)
+        swapped=self.post('weatherReason',ids=[shirt,shorts,suede],**plan['weather'])
+        self.assertIn('「麂皮鞋」遇雨時可以考慮替換。',swapped['weatherDisplay']['notes'])
+        self.assertNotIn('黑色步行鞋',swapped['weatherWhy'])
+        cold=self.post('weatherReason',ids=[shirt,shorts,suede],temp=15)['weatherWhy']
+        self.assertIn('15°C · 寒冷',cold)
+        self.assertIn('低溫時可換長下身',cold)
+
+    def test_weather_picks_optional_outerwear_from_the_closet(self):
+        def add_jacket(name, tags):
+            return self.post('add', name=name, slot='外套', tags=tags,
+                             photo='data:image/jpeg;base64,AA==')['items'][0]['id']
+
+        light = add_jacket('米色外套', '薄款 防潑水')
+        warm = add_jacket('灰色刷毛外套', '保暖')
+
+        def first(**overrides):
+            return self.post('plan', **dict(self.p, **overrides))['looks'][0]
+
+        self.assertEqual(len(first(temp=29)['ids']), 3)
+        self.assertEqual(first(temp=22)['ids'][-1], light)
+        variable = first(temp=26, variable=True, rainy=True)
+        self.assertEqual(variable['ids'][-1], light)
+        self.assertIn('早晚溫差大，可帶上「米色外套」', variable['weatherWhy'])
+        self.assertIn('有防潑水標記', variable['weatherWhy'])
+        self.assertEqual(first(temp=14)['ids'][-1], warm)
+        self.assertEqual(len(first(temp=22, q='不穿外套')['ids']), 3)
+        self.assertEqual(first(temp=29, locks={'外套': light})['ids'][-1], light)
+        self.post('wash', id=light)
+        self.assertEqual(len(first(temp=26, variable=True)['ids']), 3)
+        self.assertIn('解除鎖定', self.post('plan', **dict(self.p, locks={'外套': light}))['error'])
+
+    def test_outerwear_outfits_save_and_replay_independently(self):
+        jacket = self.post('add', name='灰色薄外套', slot='外套', tags='薄款',
+                           photo='data:image/jpeg;base64,AA==')['items'][0]['id']
+        basic = ['0', '3', '6']
+        layered = [*basic, jacket]
+        self.post('log', kind='收藏', ids=basic)
+        self.post('log', kind='收藏', ids=layered)
+        self.assertEqual([i['id'] for i in self.post('favoriteLook', ids=layered)['items']], layered)
+        self.assertIn('灰色薄外套', self.post('weatherReason', ids=layered, temp=22)['weatherWhy'])
+
+        forecast = dict(city='桃園', low=20, high=31, mean=26, rain=35)
+        week = self.post('weekPlan', start='2027-01-01', demo=True,
+                         rows=[dict(q='上課', temp=26, forecast=forecast) for _ in range(7)])['calendar']
+        self.assertTrue(all(entry['ids'][-1] == jacket for entry in week.values()))
+        self.post('wash', id=jacket)
+        self.assertIn('送洗', self.post('favoriteLook', ids=layered)['error'])
+        state = self.post('unfavorite', ids=layered)
+        self.assertEqual([row['ids'] for row in state['logs']], [basic])
+        self.assertEqual([i['id'] for i in self.post('favoriteLook', ids=basic)['items']], basic)
+
     def test_portrait(self):
         import portrait
         rows=[[0]*80 for _ in range(100)]
@@ -377,6 +448,7 @@ class Tests(unittest.TestCase):
         self.assertEqual(len(r['products']),9)
         s=self.post('log',kind='收藏',ids=ids)
         self.assertFalse(any(i.get('catalog') for i in s['items']))
+        self.assertEqual([i['id'] for i in self.post('favoriteLook',ids=ids)['items']],ids)
         self.p['locks']={'鞋子':ids[2]}
         r=self.post('plan',**self.p)
         self.assertTrue(all(l['ids'][2]==ids[2] for l in r['looks']))
@@ -484,6 +556,82 @@ class Tests(unittest.TestCase):
         self.assertEqual(s['logs'][0]['ids'],ids)
         self.post('delete',id=ids[0])
         self.assertIn('error',self.post('plan',**self.p))
+
+    def test_edit_owned_item_and_replay_favorite(self):
+        original='data:image/jpeg;base64,AA=='
+        replacement='data:image/jpeg;base64,AQ=='
+        item=self.post('add',name='舊白襯衫',slot='上衣',tags='正式',photo=original)['items'][0]
+        key=item['id']
+        ids=[key,'3','6']
+        self.post('log',ids=ids,kind='收藏')
+        self.post('wash',id=key)
+        edited=self.post('editItem',id=key,name='新白襯衫',slot='上衣',tags='簡約')
+        self.assertEqual(edited['items'][0],dict(item,name='新白襯衫',tags='簡約',wash=True,likes=1))
+        self.assertEqual(edited['logs'][0]['names'][0],'舊白襯衫')
+        self.assertIn('送洗',self.post('favoriteLook',ids=ids)['error'])
+        self.post('wash',id=key)
+        self.post('editItem',id=key,name='新白襯衫',slot='上衣',tags='簡約',photo=replacement)
+        replay=self.post('favoriteLook',ids=ids)['items']
+        self.assertEqual((replay[0]['id'],replay[0]['name'],replay[0]['photo']),(key,'新白襯衫',replacement))
+        self.post('editItem',id=key,name='新白襯衫',slot='下身',tags='簡約')
+        self.assertIn('分類',self.post('favoriteLook',ids=ids)['error'])
+        self.post('delete',id=key)
+        self.assertIn('已移除',self.post('favoriteLook',ids=ids)['error'])
+        self.assertFalse(self.post('unfavorite',ids=ids)['logs'])
+
+    def test_cancel_favorite_replays_remaining_bounded_feedback(self):
+        ids=['0','3','6']
+        self.post('log',ids=ids,kind='收藏')
+        state=self.post('log',ids=ids,kind='收藏')
+        self.assertEqual(len(state['logs']),1)
+        # Simulate a duplicate created by the previous version.
+        state['logs'].append(dict(state['logs'][0]))
+        for i in (state['items'][0],state['items'][3],state['items'][6]):
+            i['likes']=2
+        for other in (['0','3','7'],['0','3','8'],['0','4','6'],['0','4','7']):
+            app.action(state,dict(op='log',ids=other,kind='收藏'))
+        app.action(state,dict(op='log',ids=['0','3','6'],kind='不喜歡'))
+        app.action(state,dict(op='log',ids=ids,kind='穿過'))
+        self.assertEqual(state['items'][0]['likes'],3)
+        app.action(state,dict(op='unfavorite',ids=ids))
+        self.assertEqual(state['items'][0]['likes'],3)
+        self.assertEqual(state['items'][3]['likes'],1)
+        self.assertEqual([row['kind'] for row in state['logs'] if row['ids']==ids],['穿過','不喜歡'])
+        self.assertEqual(sum(row['kind']=='收藏' for row in state['logs']),4)
+        self.assertIn('已取消',app.favorite_look(state,ids)['error'])
+
+    def test_record_worn_outfit_once_per_day_from_manual_or_favorites(self):
+        from datetime import date
+
+        jacket = self.post('add', name='米色薄外套', slot='外套', tags='薄款',
+                           photo='data:image/jpeg;base64,AA==')['items'][0]['id']
+        ids = ['0', '3', '6', jacket]
+        with patch.object(app, 'date') as calendar:
+            calendar.today.return_value = date(2027, 1, 2)
+            manual = self.post('log', kind='穿過', ids=ids)
+            self.assertEqual([(row['kind'], row['ids']) for row in manual['logs']], [('穿過', ids)])
+            self.assertEqual(manual['logs'][0]['names'][-1], '米色薄外套')
+
+            self.post('log', kind='收藏', ids=ids)
+            duplicate = self.post('log', kind='穿過', ids=ids, requireFavorite=True)
+            self.assertEqual(sum(row['kind'] == '穿過' for row in duplicate['logs']), 1)
+
+            calendar.today.return_value = date(2027, 1, 3)
+            later = self.post('log', kind='穿過', ids=ids, requireFavorite=True)
+            self.assertEqual([row['day'] for row in later['logs'] if row['kind'] == '穿過'],
+                             ['2027-01-03', '2027-01-02'])
+            self.assertTrue(all(row['ids'] == ids for row in later['logs']))
+
+    def test_record_worn_favorite_checks_availability(self):
+        ids = ['0', '3', '6']
+        self.post('log', kind='收藏', ids=ids)
+        self.post('wash', id='3')
+        self.assertIn('正在送洗', self.post('log', kind='穿過', ids=ids, requireFavorite=True)['error'])
+        self.post('wash', id='3')
+        self.post('unfavorite', ids=ids)
+        self.assertIn('已取消收藏', self.post('log', kind='穿過', ids=ids, requireFavorite=True)['error'])
+        self.assertFalse(self.post('memory', value='')['logs'])
+
     def test_ai_fallback(self):
         from unittest.mock import patch
         with patch.object(app,'KEY','dummy'),patch.object(app,'ai',side_effect=TimeoutError):

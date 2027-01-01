@@ -120,6 +120,9 @@ settings = read_settings(ROOT/'.env')
 KEY = os.getenv('GEMINI_API_KEY') or settings.get('GEMINI_API_KEY')
 MODEL = os.getenv('CLOSET_MODEL') or settings.get('CLOSET_MODEL') or 'gemini-3.1-flash-lite'
 SLOTS = ['上衣','下身','鞋子']
+OUTERWEAR = '外套'
+OUTFIT_SLOTS = [*SLOTS, OUTERWEAR]
+FEEDBACK = {'穿過': 0, '收藏': 1, '不喜歡': -1}
 def initial():
     names = '霧藍牛津襯衫 象牙白短袖 炭灰針織衫 深藍打褶長褲 水洗直筒牛仔褲 卡其短褲 黑色樂福鞋 純白休閒鞋 銀灰跑鞋'.split()
     tags = ['正式 簡約 韓系 微涼','休閒 簡約 炎熱','韓系 保暖 寒冷','正式 簡約 韓系','休閒 日系 微涼','休閒 運動 炎熱','正式 韓系','簡約 休閒 日系','運動 休閒']
@@ -299,13 +302,108 @@ def critique(looks,by,q,temp):
     if len(ratings)!=len(looks): raise ValueError()
     return sorted((ratings[n] for n in range(1,len(looks)+1)),key=lambda x:-x['total'])
 
+def weather_settings(p):
+    temp = int(p['temp'])
+    if not -30 <= temp <= 55:
+        raise ValueError('請輸入 −30 至 55 度的氣溫。')
+    return dict(temp=temp, rainy=p.get('rainy') is True, variable=p.get('variable') is True)
+
+
+def climate_for(temp):
+    return '寒冷' if temp < 18 else '炎熱' if temp >= 27 else '微涼'
+
+
+def temperature_conflict(item, temp):
+    return (temp < 18 and '短褲' in item['name']) or (temp >= 27 and '保暖' in item['tags'])
+
+
+def outerwear_traits(item):
+    text = item['name'] + ' ' + item['tags']
+    warm = bool(re.search('保暖|厚款|刷毛|羽絨|加厚|fleece', text, re.I))
+    light = bool(re.search('薄|輕量|輕薄|lightweight', text, re.I)) and not warm
+    water_repellent = '防潑水' in text and '不防潑水' not in text
+    return warm, light, water_repellent
+
+
+def choose_outerwear(items, lock, temp, rainy, variable, avoid, q, score):
+    available = [item for item in items if item['slot'] == OUTERWEAR
+                 and item['photo'] and not item.get('catalog') and not item['wash']]
+    if lock:
+        return next((item for item in available if item['id'] == lock), None)
+    if (temp > 23 and not variable) or re.search('(?:不要|不穿|排除|避開)外套', q):
+        return None
+
+    def rank(item):
+        warm, light, repellent = outerwear_traits(item)
+        warmth = (8 * warm) if temp < 18 else (8 * light)
+        return score(item) + warmth + 2 * (rainy and repellent)
+
+    suitable = [item for item in available
+                if not any(k in item['name'] + item['tags'] for k in avoid)
+                and (temp < 18 or not outerwear_traits(item)[0])]
+    return max(suitable, key=rank, default=None)
+
+
+def weather_reason(items, temp, rainy, variable):
+    climate = climate_for(temp)
+    jacket = next((i for i in items if i['slot'] == OUTERWEAR), None)
+    base_items = [i for i in items if i['slot'] != OUTERWEAR]
+    matched = [i['name'] for i in base_items if climate in i['tags'] + i['name']]
+    conflicts = [i['name'] for i in base_items if temperature_conflict(i, temp)]
+    lines = []
+    if matched:
+        lines.append('「' + '、'.join(matched) + '」符合「' + climate + '」標記。')
+    if conflicts:
+        tip = '低溫時可換長下身。' if temp < 18 else '氣溫高時可換較薄的單品。'
+        lines.append('「' + '、'.join(conflicts) + '」可能較不適合這個氣溫。' + tip)
+    if jacket:
+        name = '「' + jacket['name'] + '」'
+        warm, light, repellent = outerwear_traits(jacket)
+        if temp < 18 and not warm:
+            lines.append('可搭配' + name + '多一層，若仍覺得冷可換更保暖的外套。')
+        elif temp >= 27 and warm:
+            lines.append(name + '有保暖標記，白天炎熱時可能偏熱。')
+        elif variable:
+            lines.append('早晚溫差大，可帶上' + name + '，氣溫回升時再脫。')
+        elif temp < 18:
+            lines.append(name + '有保暖標記，適合用來多加一層。')
+        elif temp >= 27:
+            lines.append('天氣偏熱，' + name + '可留到室內冷氣較強時再穿。')
+        elif light:
+            lines.append(name + '是薄款，微涼時可以多加一層。')
+        else:
+            lines.append('可依體感穿脫' + name + '。')
+        if rainy and repellent:
+            lines.append(name + '有防潑水標記。')
+    elif not matched and not conflicts:
+        lines.append({'寒冷': '可以加一層保暖衣物。', '炎熱': '可以優先選輕薄透氣的單品。',
+                      '微涼': '可以帶一件薄外套。'}[climate])
+    if rainy:
+        care, waterproof = [], []
+        for item in items:
+            needs_care, marked_waterproof = personal.rain_traits(item['name'] + ' ' + item['tags'])
+            if needs_care:
+                care.append(item['name'])
+            if marked_waterproof:
+                waterproof.append(item['name'])
+        advice = '「' + '、'.join(waterproof) + '」有防水標記。' if waterproof else '可以優先找有防水標記的鞋。'
+        lines.append('可能下雨，' + advice)
+        if care:
+            lines.append('「' + '、'.join(care) + '」遇雨時可以考慮替換。')
+    if variable and not jacket:
+        lines.append('早晚溫差大，建議帶一件方便穿脫的外層。')
+    return dict(weatherWhy=' '.join([f'{temp}°C · {climate}', *lines]),
+                weatherDisplay=dict(temp=temp, climate=climate, notes=lines))
+
+
 def recommend(s,p):
     q=p['q'][:300]+' '+s['memory']
-    weights=style_lab.profile(s,SLOTS) if p.get('learn',True) else None
+    weights=style_lab.profile(s,OUTFIT_SLOTS) if p.get('learn',True) else None
     formal=bool(re.search('面試|報告|上班|正式|簡報',q.replace('不要太正式','')))
-    temp=int(p['temp'])
-    climate='寒冷' if temp<18 else '炎熱' if temp>=27 else '微涼'
-    info=notes(q+' '+climate)
+    weather = weather_settings(p)
+    temp, rainy, variable = weather['temp'], weather['rainy'], weather['variable']
+    climate = climate_for(temp)
+    info=notes(q+' '+climate+(' 雨天' if rainy else '')+(' 溫差' if variable else ''))
     want=set(re.findall('韓系|日系|運動|休閒|簡約|正式|保暖',q.replace('不要太正式','')))
     if formal: want.add('正式')
     if re.search('上課|逛街|出遊',q): want.add('休閒')
@@ -317,7 +415,9 @@ def recommend(s,p):
     mode='本機排序'
     bonus={}
     def score(i):
-        return bonus.get(i['id'],0)+boost.get(i['id'],0)+sum(3 for k in want if k in i['tags']+i['name'])+i['likes']-recent.count(i['id'])-5*int((temp<18 and '短褲' in i['name']) or (temp>=27 and '保暖' in i['tags']))
+        return (bonus.get(i['id'],0) + boost.get(i['id'],0)
+                + sum(3 for k in want if k in i['tags']+i['name']) + i['likes'] - recent.count(i['id'])
+                - 5 * temperature_conflict(i, temp) + personal.weather_bonus(i, rainy, variable))
     limit=6 if p.get('count')==6 else 3
     groups=[]
     prompt=visual_prompt(q)
@@ -341,7 +441,7 @@ def recommend(s,p):
         pool=[i for i in source if (explore or not i.get('catalog') or lock==i['id']) and i['slot']==slot and not i['wash'] and (p['demo'] or i.get('catalog') or i['photo']) and not any(k in i['name']+i['tags'] for k in avoid) and (not lock or lock==i['id'])]
         for i in pool:
             if i.get('catalog'):
-                i['likes']=max(-4,min(4,sum({'收藏':1,'不喜歡':-1}.get(log['kind'],0) for log in s['logs'] if i['id'] in log['ids'])))
+                i['likes']=max(-4,min(4,sum(FEEDBACK.get(log['kind'],0) for log in s['logs'] if i['id'] in log['ids'])))
             by[i['id']]=i
         if not pool:
             return dict(error=slot+'沒有符合條件的單品，請新增衣物、解除鎖定或調整限制。')
@@ -363,8 +463,14 @@ def recommend(s,p):
     elif p.get('visual'):
         mode='未識別外觀關鍵字，採本機排序'
     if weights:
-        bonus={i['id']:style_lab.affinity(weights,i) for group in groups for i in group}
+        candidates = [i for group in groups for i in group]
+        candidates.extend(i for i in s['items'] if i['slot'] == OUTERWEAR)
+        bonus={i['id']:style_lab.affinity(weights,i) for i in candidates}
         if any(bonus.values()): mode+=' · 已套用相似單品偏好'
+    jacket_lock = p['locks'].get(OUTERWEAR)
+    jacket = choose_outerwear(s['items'], jacket_lock, temp, rainy, variable, avoid, q, score)
+    if jacket_lock and not jacket:
+        return dict(error='鎖定的外套目前無法使用，請解除鎖定或確認衣櫃狀態。')
     groups=[sorted(group,key=score,reverse=True)[:8] for group in groups]
     model=personal.Ranker(s) if weights else None
     if model and model.active: mode+=' · 個人模型'
@@ -375,8 +481,11 @@ def recommend(s,p):
     while choices and len(looks)<6:
         c=max(choices,key=lambda c:outfit(c)-4*sum(i['id'] in l['ids'] for l in looks for i in c))
         choices.remove(c)
+        if jacket:
+            c = (*c, jacket)
         matched=sorted(k for k in want if any(k in i['tags']+i['name'] for i in c))
-        looks.append(dict(ids=[i['id'] for i in c],why='符合的標籤有「'+'、'.join(matched)+'」。' if matched else '依照可用單品與近期穿著紀錄搭配。'))
+        looks.append(dict(ids=[i['id'] for i in c], **weather_reason(c, **weather),
+                          why='符合的標籤有「'+'、'.join(matched)+'」。' if matched else '依照可用單品與近期穿著紀錄搭配。'))
     def hydrate():
         for look in looks[:limit]:
             for k in look['ids']:
@@ -408,7 +517,33 @@ def recommend(s,p):
             mode+=' · Gemini 無法使用'
     hydrate()
     selected=dict.fromkeys(k for l in looks[:limit] for k in l['ids'])
-    return dict(looks=looks[:limit],modelInfo=(dict(count=model.count,active=model.active) if model else None),mode=mode,notes=info,products=[by[k] for k in selected if by[k].get('catalog')])
+    return dict(looks=looks[:limit],weather=weather,modelInfo=(dict(count=model.count,active=model.active) if model else None),mode=mode,notes=info,products=[by[k] for k in selected if by[k].get('catalog')])
+
+def outfit_items(by, ids):
+    if not isinstance(ids, list) or len(ids) not in (len(SLOTS), len(OUTFIT_SLOTS)) or not all(isinstance(key, str) for key in ids):
+        raise ValueError('穿搭需要上衣、下身和鞋子各一件，可另外加一件外套。')
+    try:
+        items = [by[key] if key in by else catalog.get(key) for key in ids]
+    except ValueError:
+        raise ValueError('這套穿搭有單品已移除，或商品庫找不到原單品。') from None
+    if [i['slot'] for i in items] != OUTFIT_SLOTS[:len(ids)]:
+        raise ValueError('這套穿搭的衣物分類已變更，請重新搭配。')
+    if len(items) > len(SLOTS) and (items[-1].get('catalog') or not items[-1]['photo']):
+        raise ValueError('請從自己的衣櫃挑選外套。')
+    return items
+
+
+def favorite_look(s, ids):
+    if not any(row['kind'] == '收藏' and row['ids'] == ids for row in s['logs']):
+        return dict(error='這套穿搭已取消收藏。')
+    try:
+        items = outfit_items({i['id']: i for i in s['items']}, ids)
+    except ValueError as error:
+        return dict(error=str(error))
+    if any(i['wash'] for i in items):
+        return dict(error='這套穿搭有單品正在送洗，請在衣櫃標記洗好了再試穿。')
+    return dict(items=items)
+
 
 def action(s,p):
     op=p['op']
@@ -422,21 +557,63 @@ def action(s,p):
         s['items']=[x for x in s['items'] if not (x.get('catalog') and x['slot']==i['slot'])]
         s['items'].insert(0,i)
     elif op=='memory': s['memory']=p['value'][:300]
-    elif op=='add':
-        assert p['slot'] in SLOTS and p['name'].strip() and p['photo'].startswith('data:image/jpeg;base64,')
-        s['items'].insert(0,dict(id=uuid.uuid4().hex,name=p['name'][:50],slot=p['slot'],tags=p['tags'][:100],photo=p['photo'],wash=False,likes=0))
+    elif op in ('add', 'editItem'):
+        if op == 'editItem':
+            garment = by[p['id']]
+            if garment.get('catalog') or not garment['photo']:
+                raise ValueError('只能編輯自己的衣物。')
+            photo = p.get('photo', garment['photo'])
+        else:
+            garment = dict(id=uuid.uuid4().hex, wash=False, likes=0)
+            photo = p['photo']
+        slot, name, tags = p['slot'], p['name'].strip(), p['tags']
+        if slot not in OUTFIT_SLOTS or not name or not re.fullmatch(r'data:image/jpeg;base64,[A-Za-z0-9+/]+={0,2}', photo):
+            raise ValueError('請確認衣物名稱、分類和照片。')
+        garment.update(name=name[:50], slot=slot, tags=tags[:100], photo=photo)
+        if op == 'add':
+            s['items'].insert(0, garment)
     elif op=='wash': by[p['id']]['wash']=not by[p['id']]['wash']
     elif op=='delete':
         assert by[p['id']]['photo']
         s['items'].remove(by[p['id']])
     elif op=='log':
-        if len(p['ids'])!=3: raise ValueError()
-        items=[by[k] if k in by else catalog.get(k) for k in p['ids']]
-        if p['kind']=='穿過' and any(i.get('catalog') for i in items): raise ValueError()
-        assert [i['slot'] for i in items]==SLOTS and p['kind'] in ['穿過','收藏','不喜歡']
+        ids, kind = p['ids'], p['kind']
+        change = FEEDBACK[kind]
+        today = date.today().isoformat()
+        if p.get('requireFavorite') is True and not any(row['kind'] == '收藏' and row['ids'] == ids for row in s['logs']):
+            raise ValueError('這套穿搭已取消收藏。')
+        if kind in ('收藏', '穿過') and any(
+                row['kind'] == kind and row['ids'] == ids and (kind == '收藏' or row['day'] == today)
+                for row in s['logs']):
+            return
+        items = outfit_items(by, ids)
+        if kind == '穿過':
+            if any(i.get('catalog') for i in items):
+                raise ValueError('試搭商品可收藏，無法登記為已穿。')
+            washing = [i['name'] for i in items if i['wash']]
+            if washing:
+                raise ValueError('「' + '、'.join(washing) + '」正在送洗，請在衣櫃標記洗好了再記錄。')
+        if len(items) > len(SLOTS) and items[-1]['wash']:
+            raise ValueError('外套正在送洗。')
         for i in items:
-            i['likes']=max(-4,min(4,i['likes']+{'穿過':0,'收藏':1,'不喜歡':-1}[p['kind']]))
-        s['logs'].insert(0,dict(day=str(date.today()),kind=p['kind'],ids=p['ids'],names=[i['name'] for i in items],features=[style_lab.features(i) for i in items]))
+            i['likes'] = max(-4, min(4, i['likes'] + change))
+        s['logs'].insert(0,dict(day=today,kind=kind,ids=ids,names=[i['name'] for i in items],features=[style_lab.features(i) for i in items]))
+    elif op == 'unfavorite':
+        ids = p['ids']
+        remaining = [row for row in s['logs'] if row['kind'] != '收藏' or row['ids'] != ids]
+        if len(remaining) == len(s['logs']):
+            return
+        s['logs'] = remaining
+        # Replay the original bounds so prior feedback still counts after a saturated score.
+        likes = dict.fromkeys(ids, 0)
+        for row in reversed(remaining):
+            change = FEEDBACK.get(row['kind'], 0)
+            for key in row['ids']:
+                if key in likes:
+                    likes[key] = max(-4, min(4, likes[key] + change))
+        for key, score in likes.items():
+            if key in by:
+                by[key]['likes'] = score
     else: raise ValueError()
 
 class LocalServer(ThreadingHTTPServer):
@@ -461,7 +638,7 @@ class Handler(BaseHTTPRequestHandler):
         if self.path=='/state':
             with closing(connect()) as db:
                 s=json.loads(db.execute('SELECT body FROM state').fetchone()[0])
-            return self.send(dict(**s,ai=bool(KEY),preferences=style_lab.summary(style_lab.profile(s,SLOTS))))
+            return self.send(dict(**s,ai=bool(KEY),preferences=style_lab.summary(style_lab.profile(s,OUTFIT_SLOTS))))
         for path,file,mime in [('/photo_pose.js','photo_pose.js','application/javascript; charset=utf-8'),('/tailor.js','tailor.js','application/javascript; charset=utf-8'),('/mesh.js','mesh.js','application/javascript; charset=utf-8'),('/portrait.js','portrait.js','application/javascript; charset=utf-8'),('/insights.js','insights.js','application/javascript; charset=utf-8'),('/week.js','week.js','application/javascript; charset=utf-8'),('/gallery.js','gallery.js','application/javascript; charset=utf-8'),('/','index.html','text/html; charset=utf-8'),('/items.png','items.png','image/png')]:
             if self.path==path: return self.send((ROOT/file).read_bytes(),mime=mime)
         self.send({},404)
@@ -563,30 +740,37 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send(dict(status=MODEL+' '+msg))
             if p['op']=='tag' and KEY:
                 assert p['photo'].startswith('data:image/jpeg;base64,')
-                r=ai('辨識照片中主要衣物，繁中 JSON {"name":"顏色與名稱","slot":"上衣、下身、鞋子三選一","tags":"空格分隔的風格與氣溫標籤，例如 簡約 日系 休閒 微涼"}。無法辨識則 slot 填未知。','單品分類',[p['photo']])
-                if r['slot'] not in SLOTS: raise ValueError()
+                r=ai('辨識照片中主要衣物，繁中 JSON {"name":"顏色與名稱","slot":"上衣、下身、鞋子、外套四選一","tags":"空格分隔的風格與氣溫標籤，例如 簡約 日系 休閒 微涼"}。無法辨識則 slot 填未知。','單品分類',[p['photo']])
+                if r['slot'] not in OUTFIT_SLOTS: raise ValueError()
                 return self.send(r)
             if p['op']=='review' and KEY:
                 imgs=p['photos']
-                assert len(imgs)==3 and all(i.startswith('data:image/jpeg;base64,') for i in imgs)
-                return self.send(ai('根據三張單品圖審查整套穿搭，指出配色、場合與一個改善建議，勿臆測尺寸。回 JSON {"review":"繁中120字內"}',p['q'],imgs))
+                assert len(imgs) in (3, 4) and all(i.startswith('data:image/jpeg;base64,') for i in imgs)
+                return self.send(ai('根據單品圖審查整套穿搭，指出配色、場合與一個改善建議，勿臆測尺寸。回 JSON {"review":"繁中120字內"}',p['q'],imgs))
             with closing(connect()) as db, db:
                 db.execute('BEGIN IMMEDIATE')
                 s=json.loads(db.execute('SELECT body FROM state').fetchone()[0])
                 if p['op']=='search':
                     db.commit()
                     return self.send(search(s,p))
+                if p['op']=='favoriteLook':
+                    db.commit()
+                    return self.send(favorite_look(s,p['ids']))
+                if p['op']=='weatherReason':
+                    db.commit()
+                    items = outfit_items({i['id']: i for i in s['items']}, p['ids'])
+                    return self.send(weather_reason(items, **weather_settings(p)))
                 if p['op']=='plan':
                     db.commit()
                     return self.send(recommend(s,p))
-                if p['op']=='weekPlan':
+                if p['op'] in ('weekPlan', 'log'):
                     try: action(s,p)
                     except ValueError as err:
                         db.rollback()
                         return self.send(dict(error=str(err)[:180]))
                 else: action(s,p)
                 db.execute('UPDATE state SET body=?',(json.dumps(s),))
-            return self.send(dict(**s,ai=bool(KEY),preferences=style_lab.summary(style_lab.profile(s,SLOTS))))
+            return self.send(dict(**s,ai=bool(KEY),preferences=style_lab.summary(style_lab.profile(s,OUTFIT_SLOTS))))
         except Exception as e:
             print(type(e).__name__)
             return self.send(dict(error='操作失敗，請檢查輸入或 AI 服務設定。'),400)

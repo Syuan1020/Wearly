@@ -47,6 +47,21 @@ def days(start):
     first=date.fromisoformat(start)
     return [str(first+timedelta(days=i)) for i in range(7)]
 
+
+def rain_traits(description):
+    needs_care = bool(re.search('拖地|麂皮|白鞋|不防水', description))
+    waterproof = '防水' in description and '不防水' not in description
+    return needs_care, waterproof
+
+
+def weather_bonus(item, rainy, variable):
+    if not rainy and not variable:
+        return 0
+    description = item['name'] + ' ' + item['tags']
+    needs_care, waterproof = rain_traits(description) if rainy else (False, False)
+    return 2 * waterproof - 3 * needs_care + int(variable and '襯衫' in description)
+
+
 def plan(state,p,recommend):
     dates=days(p['start'])
     calendar=state.setdefault('calendar',{})
@@ -82,7 +97,7 @@ def plan(state,p,recommend):
             if (rain or 0)>=50: hints+=' 雨天'
             if forecast['high']-forecast['low']>=8: hints+=' 溫差'
         options=recommend(state,dict(q=q+hints,temp=temp,count=6,locks={},demo=p.get('demo') is True,
-                                     learn=p.get('learn') is True))
+                                     learn=p.get('learn') is True, rainy='雨天' in hints, variable='溫差' in hints))
         if 'error' in options: raise ValueError(d+' '+options['error'])
         previous=calendar.get(str(date.fromisoformat(d)-timedelta(days=1)),{}).get('ids',[])
         formal=re.search('面試|報告|上班|正式|簡報',q.replace('不要太正式',''))
@@ -91,10 +106,9 @@ def plan(state,p,recommend):
             ids=tuple(look['ids'])
             penalty=0
             for k in ids:
-                desc=by[k]['name']+' '+by[k]['tags']
-                if '雨天' in hints and re.search('拖地|麂皮|白鞋|不防水',desc): penalty+=3
-                if '雨天' in hints and '防水' in desc and '不防水' not in desc: penalty-=2
-                if '溫差' in hints and '襯衫' in desc: penalty-=1
+                item=by[k]
+                desc=item['name']+' '+item['tags']
+                penalty-=weather_bonus(item, '雨天' in hints, '溫差' in hints)
                 if formal:
                     penalty+=4*int('正式' not in desc)+18*int('短褲' in desc or '跑鞋' in desc)
                 if temp<18 and '短褲' in desc or temp>=27 and '保暖' in desc:

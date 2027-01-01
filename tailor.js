@@ -11,7 +11,9 @@ const tailoring=(()=>{
     for(let i=0;i<N;i++){
      const angle=i*2*Math.PI/N,dx=Math.sin(angle)*m(2),dz=Math.cos(angle)*m(3)*D
      const x=m(1)+dx,y=m(0),z=m(4)+dz,id=points.length
-     points.push({x,y,z,u:x,v:y,ox:x,oz:z,dx,dz,front:Math.cos(angle),pin:id<N})
+     // The angle along the ring stays fixed during draping and joint motion.
+     const u=.5+Math.asin(Math.sin(angle))/Math.PI
+     points.push({x,y,z,u,v:y,ox:x,oz:z,dx,dz,rx:m(2),front:Math.cos(angle),pin:id<N})
      if(id>=N){
       const next=i===N-1?id-N+1:id+1
       faces.push([id-N,id,next],[id-N,next,next-N])
@@ -69,27 +71,112 @@ const tailoring=(()=>{
    }
   }
  }
- // Smooth opaque row colors into the side and rear surfaces.
- function tones(d,base){
-  const rows=[]
-  for(let y=0;y<d.height;y++){
-   const c=[0,0,0];let count=0
-   for(let x=0;x<d.width;x+=Math.max(1,Math.floor(d.width/160))){
-    const i=(y*d.width+x)*4
-    if(d.data[i+3]<205)continue
-    for(let k=0;k<3;k++)c[k]+=d.data[i+k]
-    count++
-   }
-   rows.push(c.map((v,k)=>(v+base[k]*10)/(count+10)))
+ // Above the inseam each leg becomes half of a common elliptical waistband.
+ // The innermost segment closes the section along the centre seam.
+ function joinWaist(points,side,seat){
+  const seam=1-Math.cos(2*Math.PI/N)
+  for(const p of points){
+   const t=Math.max(0,Math.min(1,(p.v-seat+4)/53))
+   const blend=1-t*t*(3-2*t)
+   if(!blend)continue
+   const x=Math.min(1,Math.max(0,(1+side*p.dx/p.rx-seam)/(2-seam)))
+   const radius=Math.abs(p.ox-p.dx)+p.rx
+   const face=Math.abs(p.front)<.001?0:Math.sign(p.front)*Math.sqrt(1-x*x)
+   const depth=Math.abs(p.front)<.001?0:p.dz/p.front
+   p.x+=(side*radius*x-p.x)*blend
+   p.z+=(face*depth-p.z)*blend
+   p.front+=(face-p.front)*blend
+   p.y+=(p.v-p.y)*blend
+   p.u+=((side===1?x:1-x)-p.u)*blend
   }
-  const radius=Math.max(2,Math.round(d.height/80))
-  return rows.map((row,y)=>{
-   const band=rows.slice(Math.max(0,y-radius),y+radius+1)
-   return row.map((_,k)=>band.reduce((s,c)=>s+c[k],0)/band.length)
-  })
  }
- function draw(mesh,C,S,depth,pixels,W,H,mat,uRadius,start,end,offset){
-  const {points,faces}=mesh,base=mat?mat.color:[206,190,165]
+ // Subtle ridges follow the cloth in rest space, then bend with its joints.
+ function drape(points,part,material,ease){
+  const start=points[0].v,end=points.at(-1).v
+  const softness={denim:.65,soft:1.12,cotton:1}[material]
+  for(const p of points){
+   const y=p.v-start,t=y/(end-start),angle=Math.atan2(p.dx,p.dz)
+   const length=Math.hypot(p.dx,p.dz)
+   const along=Math.sin(7*angle+.018*y)+.45*Math.sin(11*angle-.03*y)
+   const ripple=Math.sin(y*.27+2.1*Math.sin(angle*2)+.04*p.ox)
+   const nearHem=Math.exp(-(((end-p.v-22)/22)**2))
+   const tension=part==='leg'?Math.exp(-(((p.v-477)/28)**2)):Math.exp(-(((t-.7)/.13)**2))
+   const fall=part==='skirt'?t:Math.sin(Math.PI*t)
+   const amount=softness*(.6+ease*.04)*(along*fall+1.5*ripple*(tension+nearHem*.7))
+   p.x+=amount*p.dx/length
+   p.z+=amount*p.dz/length
+   if(part==='shirt'){
+    // Scoop out the front of the neck and skip the inside of the collar.
+    const neckline=Math.max(0,p.front)**1.6*Math.max(0,1-y/50)**2
+    p.y+=t*t*(4*p.front*p.front+1.5*Math.sin(3*angle))+16*neckline
+    p.v+=19*neckline
+   }
+  }
+ }
+ function shirtMargin({width,height,data}){
+  const gaps=[]
+  for(let y=Math.floor(.64*height);y<.92*height;y++){
+   const mid=Math.floor(width/2)
+   for(const step of [-1,1]){
+    let x=mid
+    while(x>=0&&x<width&&data[(y*width+x)*4+3]>150)x+=step
+    const margin=Math.min(x+1,width-x)/width
+    if(margin>.1&&margin<.31)gaps.push(margin)
+   }
+  }
+  if(gaps.length<height*.025)return .205
+  gaps.sort((a,b)=>a-b)
+  return Math.min(.29,gaps[Math.floor(gaps.length/2)]+.012)
+ }
+ // Build a separate front panel for each piece, trimming the cutout's outer
+ // fringe. Keep photo coordinates independent of the camera and skeleton.
+ function panel(image,base,region){
+  const {width:w,height:h,data}=image
+  const {left,right,top,bottom}=region
+  const x0=Math.floor(left*w),x1=Math.max(x0,Math.ceil(right*w)-1)
+  const y0=Math.floor(top*h),y1=Math.max(y0,Math.ceil(bottom*h)-1)
+  const width=x1-x0+1,height=y1-y0+1
+  const front=new Uint8ClampedArray(width*height*3)
+  const rear=new Uint8ClampedArray(front.length)
+  const edge=Math.max(1,Math.round(w*.012))
+  const trim=Math.max(1,Math.round(h*.012))
+  const opaque=(x,y)=>data[(y*w+x)*4+3]>180
+  for(let y=0;y<height;y++){
+   const t=(y+.5)/height
+   const scan=Math.max(y0,Math.min(y1,Math.round(y0+trim+t*Math.max(0,height-1-2*trim))))
+   let a=x0,b=x1
+   while(a<b&&!opaque(a,scan))a++
+   while(b>a&&!opaque(b,scan))b--
+   if(b-a<width*.12){a=x0;b=x1}
+   const inset=Math.min(edge,Math.floor((b-a)/4))
+   a+=inset;b-=inset
+   // On the torso, keep the narrow collar from stretching across the shoulders.
+   const neck=left>0&&right<1 ? Math.max(0,1-t/.18)*.72 : 0
+   const span=b-a+(width-b+a)*neck
+   for(let x=0;x<width;x++){
+    const u=(x+.5)/width
+    const col=Math.round(Math.max(a,Math.min(b,(a+b)/2+(u-.5)*span)))
+    const src=4*(scan*w+col),dst=3*(y*width+x)
+    const alpha=data[src+3]/255
+    for(let k=0;k<3;k++)front[dst+k]=base[k]+alpha*(data[src+k]-base[k])
+   }
+  }
+  // Carry the grain and colour around the flanks without copying the
+  // centre placket, logo or fly onto the back.
+  for(let y=0;y<height;y++){
+   for(let x=0;x<width;x++){
+    const u=(x+.5)/width
+    const sample=.12+.24*Math.abs(2*u-1)
+    const col=Math.min(width-1,Math.floor(width*(u<.5?sample:1-sample)))
+    const src=3*(y*width+col),dst=3*(y*width+x)
+    const contrast=.48*Math.min(1,Math.abs(u-.5)*10,y/(height*.18))
+    for(let k=0;k<3;k++)rear[dst+k]=base[k]+contrast*(front[src+k]-base[k])
+   }
+  }
+  return {width,height,front,rear}
+ }
+ function draw(mesh,C,S,depth,pixels,W,H,mat,start,end){
+  const {points,faces}=mesh,base=[206,190,165]
   for(const p of points){
    p.X=W/2+p.x*C+p.z*S;p.Z=p.z*C-p.x*S
    p.nx=p.ny=p.nz=0
@@ -101,7 +188,12 @@ const tailoring=(()=>{
     p.nx+=z*v-y*w;p.ny+=x*w-z*u;p.nz+=y*u-x*v
    }
   }
-  for(const p of points)p.light=.67+.43*Math.max(0,(-.4*p.nx-.55*p.ny+.72*p.nz)/(Math.hypot(p.nx,p.ny,p.nz)||1))
+  for(const p of points){
+   const length=Math.hypot(p.nx,p.ny,p.nz)||1
+   const diffuse=(-.5*p.nx-.56*p.ny+.66*p.nz)/length
+   const rim=Math.max(0,(.88*p.nx-.44*p.ny-.16*p.nz)/length)
+   p.light=.51+.58*Math.max(0,diffuse)+.19*rim*rim+.08*Math.max(0,p.nz/length)
+  }
   for(const [ia,ib,ic] of faces){
    const a=points[ia],b=points[ib],c=points[ic]
    const dx=b.X-a.X,dy=b.y-a.y,ex=c.X-a.X,ey=c.y-a.y,det=dx*ey-dy*ex
@@ -115,21 +207,44 @@ const tailoring=(()=>{
     if(z<=depth[i])continue
     depth[i]=z
     const light=a.light*n+b.light*l+c.light*m
-    let color=base,k=0,weight=0,tone=base
-    if(mat){
-     const u=.5+(a.u*n+b.u*l+c.u*m-offset)/(2*uRadius)
-     const v=(a.v*n+b.v*l+c.v*m-start)/(end-start),d=mat.d
-     tone=mat.rows?.[Math.max(0,Math.min(d.height-1,Math.floor(v*d.height)))]||base
-     const facing=a.front*n+b.front*l+c.front*m
-     if(facing>0&&u>=0&&u<1&&v>=0&&v<1){
-      const t=4*(Math.floor(v*d.height)*d.width+Math.floor(u*d.width))
-      const fade=Math.min(1,facing/.60,Math.min(u,1-u)*18)
-      weight=fade*fade*(3-2*fade)*d.data[t+3]/255
-      color=d.data;k=t
-     }
+    if(!mat){
+     for(let ch=0;ch<3;ch++)pixels[4*i+ch]=light*base[ch]
+     continue
     }
-    for(let ch=0;ch<3;ch++)pixels[4*i+ch]=light*(tone[ch]+weight*(color[k+ch]-tone[ch]))
+    const u=a.u*n+b.u*l+c.u*m
+    const v=(a.v*n+b.v*l+c.v*m-start)/(end-start)
+    const tx=Math.max(0,Math.min(mat.width-1,(mat.mirror?1-u:u)*(mat.width-1)))
+    const ty=Math.max(0,Math.min(mat.height-1,v*(mat.height-1)))
+    const col=Math.floor(tx),row=Math.floor(ty)
+    const texel=3*(row*mat.width+col)
+    const right=col+1<mat.width?3:0,down=row+1<mat.height?3*mat.width:0
+    const fx=tx-col,fy=ty-row
+    const facing=a.front*n+b.front*l+c.front*m
+    const mix=Math.min(1,Math.max(0,(facing+.22)/.65))
+    const weight=mix*mix*(3-2*mix)
+    for(let ch=0;ch<3;ch++){
+     const k=texel+ch,front=mat.front
+     const upper=front[k]*(1-fx)+front[k+right]*fx
+     const lower=front[k+down]*(1-fx)+front[k+down+right]*fx
+     const value=upper*(1-fy)+lower*fy
+     pixels[4*i+ch]=light*(mat.rear[k]*(1-weight)+value*weight)
+    }
    }
+  }
+ }
+ // Short-range occlusion under hems and beside overlapping limbs.
+ function contactShadows(depth,pixels,w,h){
+  const offsets=[-w,-w*2,-w*3,-w*4,-w*5,-w*6,-w*8,-w*10,-w*4-4,-w*4+4,-4,4]
+  for(let i=12*w;i<depth.length;i++){
+   const z=depth[i]
+   if(z===-Infinity)continue
+   let shade=0
+   for(const offset of offsets){
+    const gap=depth[i+offset]-z
+    if(gap>4&&gap<70)shade+=Math.min(1,(gap-4)/10,(70-gap)/40)
+   }
+   const light=1-shade*.033
+   for(let ch=0;ch<3;ch++)pixels[4*i+ch]*=light
   }
  }
  function obj(meshes){
@@ -142,7 +257,7 @@ const tailoring=(()=>{
   })
   return out.join('\n')
  }
- return {surface,draw,obj,tones}
+ return {surface,draw,obj,panel,shirtMargin,joinWaist,drape,contactShadows}
 })()
 
 // Restore the previous frame outside the mask and use bounded luminance sharpening inside.

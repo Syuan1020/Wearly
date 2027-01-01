@@ -8,6 +8,8 @@ function wardrobeAdvice(items){
  if(!owned.length)return ['還沒有個人衣物。先拍照加入常穿的上衣、下身和鞋子，再看看哪些單品值得添購。']
  tips.push(slots.map((k,j)=>k+' '+available[j]+'/'+counts[j]).join('　')+'（可穿／已登錄）')
  const missing=slots.filter((_,j)=>!counts[j])
+ const jackets=owned.filter(i=>i.slot===outerwearSlot)
+ if(jackets.length)tips.push('選配外套 '+jackets.filter(i=>!i.wash).length+'/'+jackets.length+'（可穿／已登錄）')
  const washing=slots.filter((_,j)=>counts[j]&&!available[j])
  if(washing.length)tips.push(washing.join('、')+'都在送洗，洗好後再評估是否需要添購。')
  if(missing.length){
@@ -15,7 +17,7 @@ function wardrobeAdvice(items){
  }else{
   const gains=counts.map((_,i)=>combinations(counts.map((n,j)=>n+Number(i===j)))-combinations(counts))
   const best=Math.max(...gains)
-  tips.push('目前可組 '+combinations(available)+' 套。若全部洗好，再添一件'+slots.filter((_,i)=>gains[i]===best).join('或')+'，最多增加 '+best+' 種組合。僅計件數，未篩選風格。')
+  tips.push('目前可組 '+combinations(available)+' 套基本搭配。若全部洗好，再添一件'+slots.filter((_,i)=>gains[i]===best).join('或')+'，最多增加 '+best+' 種組合。僅計件數，未篩選風格。')
  }
  const examples=['素色襯衫','深色直筒長褲','素面休閒鞋']
  slots.forEach((slot,j)=>{

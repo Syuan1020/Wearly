@@ -33,9 +33,24 @@ aside{background:#e9eee4;border:1px solid #dce4d8;padding:22px}
 .tile{background:#f5f4ef;border:1px solid #ecebe4}
 .trio .tile{display:flex;flex-direction:column;gap:4px}
 .trio .tile>div:last-child{margin-top:auto}.trio .photo{aspect-ratio:1}
+.weather-card{margin:14px 0 18px;padding:14px 16px;border:1px solid #dfe8dd;border-radius:14px;background:#f3f7f1}
+.weather-layout{display:flex;flex-wrap:wrap;align-items:flex-start;gap:10px 18px}
+.weather-reading{display:flex;flex:none;align-items:baseline;gap:7px}
+.weather-temperature{font-size:22px;font-weight:700;line-height:1.2;font-variant-numeric:tabular-nums;white-space:nowrap;color:#244836}
+.weather-temperature span{font-size:.62em}
+.weather-climate{padding:2px 8px;border-radius:20px;background:#e1ebdf;color:#37553b;font-size:12px;font-weight:600}
+.weather-notes{display:grid;flex:1 1 240px;gap:5px;min-width:0;margin:0;padding-inline-start:18px;color:#354a3c;font-size:14px;line-height:1.55;overflow-wrap:anywhere}
+.weather-notes li::marker{color:#5e7b60}
+.weather-message{margin:0;font-size:14px;color:#354a3c}
 summary{cursor:pointer;font-weight:600}
 #personalPanel{border-radius:14px;background:#eef2eb;padding:13px;margin-top:14px}
 #personalPanel p,#addError{font-size:14px}
+.manual-outfit{margin-bottom:16px}.manual-outfit summary{cursor:pointer;font-weight:700}.manual-outfit .trio{margin:8px 0 14px}.manual-outfit .trio>div{min-width:0}.manual-outfit select{display:block;width:100%;padding:7px}.manual-outfit .photo{max-width:140px}
+.outerwear-card{display:flex;align-items:center;gap:14px;background:#edf1e8;border:1px solid #dce4d7;border-radius:14px;padding:12px 14px;margin:14px 0}
+.outerwear-card .outerwear-photo{flex:0 0 72px}.outerwear-card .outerwear-photo:empty{display:none}
+.outerwear-card .outerwear-controls{flex:1;min-width:0}.outerwear-card label{margin:0 0 4px;font-weight:700}
+.outerwear-card select{display:block;width:100%;max-width:320px;padding:7px 10px;background:#fff}
+.outerwear-card b,.outerwear-card small{display:block}
 #tagPreview{width:100%;height:160px;object-fit:contain;background:#f6f6f1;border-radius:14px;margin-bottom:12px}
 #candidates{margin-top:10px;gap:6px}#candidates button{padding:7px 10px}
 #add{width:min(540px,95vw);max-height:92dvh}
@@ -50,8 +65,10 @@ summary{cursor:pointer;font-weight:600}
 <main><section><div class="bar welcome"><div><small id="localDate"></small><h1>今天想怎麼穿？</h1></div><div class="line"><button onclick="page(5)">我的一週 ↗</button><button onclick="page(2);viewHistory(true)">試穿相簿 ↗</button></div></div><div class="layout"><aside>
 <textarea id="q" rows="3" maxlength="300" aria-label="穿搭需求">今天要去上課，想穿得簡約一點</textarea>
 <div class="line" id="chips"></div>
-<label for="temp">氣溫與地點</label><div class="line"><input id="temp" type="number" min="-30" max="55" value="24"> °C <select id="city" aria-label="城市"><option value="24.99,121.30">桃園</option><option value="25.04,121.56">台北</option><option value="24.81,120.97">新竹</option><option value="24.15,120.67">台中</option><option value="22.63,120.30">高雄</option></select><button onclick="weather()">查氣溫</button></div>
-<small id="weather">手動設定</small><label><input type="checkbox" checked id="demo" onchange="locks={};plan()"> 包含 9 件示範單品</label>
+<label for="temp">氣溫與地點</label><div class="line"><input id="temp" type="number" min="-30" max="55" value="24"> °C <select id="city" aria-label="城市"><option value="24.99,121.30">桃園</option><option value="25.04,121.56">台北</option><option value="24.81,120.97">新竹</option><option value="24.15,120.67">台中</option><option value="22.63,120.30">高雄</option></select><button id="weatherLookup" type="button">查天氣</button></div>
+<small id="weather" role="status">手動設定</small>
+<div class="line"><label><input type="checkbox" id="rainy"> 可能下雨</label><label><input type="checkbox" id="variable"> 早晚溫差大</label></div>
+<label><input type="checkbox" checked id="demo" onchange="locks={};plan()"> 包含 9 件示範單品</label>
 <label><input type="checkbox" id="visual" checked> 用 FashionCLIP 比對衣物外觀</label>
 <label id="cloudLabel" hidden><input type="checkbox" id="cloud"> 讓 Gemini 從候選中選一套（傳送文字）</label>
 <label><input type="checkbox" id="explore" onchange="plan()"> 用商品庫試搭（保留鎖定單品）</label>
@@ -67,8 +84,17 @@ summary{cursor:pointer;font-weight:600}
 <hr><div class="bar"><b>我的長期偏好</b><button onclick="saveMemory()">儲存</button></div><textarea id="memory" rows="2" maxlength="300" placeholder="例如：喜歡日系，不穿短褲" style="margin-top:10px"></textarea><small>偏好會套用到下次搭配。</small><hr><label><input type="checkbox" id="learn" checked>依相似單品調整推薦</label>
 <small>依最近 100 筆收藏、穿過及不喜歡紀錄，在本機推估顏色、款式和風格。整套回饋會套用到每一件。關閉後仍保留原有單品分數。</small>
 <p id="profile" style="white-space:pre-line"></p><small id="modelInfo"></small><p id="pinned"></p></aside>
-<div id="results" class="board"></div></div></section>
-<section hidden><div class="bar"><h1>我的衣櫃</h1><select id="filter" onchange="wardrobe()"><option>全部</option><option>上衣</option><option>下身</option><option>鞋子</option></select></div><details class="board" style="margin-bottom:20px" open><summary>衣櫃缺口與購衣建議</summary><div id="insights"></div></details><form id="find" class="line"><input id="query" placeholder="如 white shirt 或 襯衫" maxlength="150" required><button class="primary">搜尋</button><button type="button" onclick="clearSearch()">清除</button></form><p id="searchStatus" role="status"></p><div id="rack"></div></section>
+<div><details id="manualOutfit" class="board manual-outfit"><summary>自選穿搭</summary>
+<div class="trio">
+<div><label>上衣<select id="manualTop"></select></label><div id="manualTopPreview"></div></div>
+<div><label>下身<select id="manualBottom"></select></label><div id="manualBottomPreview"></div></div>
+<div><label>鞋子<select id="manualShoes"></select></label><div id="manualShoesPreview"></div></div>
+</div>
+<div class="outerwear-card"><div class="outerwear-photo" id="manualOuterwearPreview"></div>
+<div class="outerwear-controls"><label for="manualOuterwear">外套（選填）</label><select id="manualOuterwear"></select></div></div>
+<div class="line"><button class="primary" id="manualTry" type="button" disabled>虛擬試穿</button><button id="manualWear" type="button" disabled>今天穿這套</button><button id="manualSave" type="button" disabled>收藏這套</button></div>
+</details><div id="results" class="board"></div></div></div></section>
+<section hidden><div class="bar"><h1>我的衣櫃</h1><select id="filter" onchange="wardrobe()"><option>全部</option><option>上衣</option><option>下身</option><option>鞋子</option><option>外套</option></select></div><details class="board" style="margin-bottom:20px" open><summary>衣櫃缺口與購衣建議</summary><div id="insights"></div></details><form id="find" class="line"><input id="query" placeholder="如 white shirt 或 襯衫" maxlength="150" required><button class="primary">搜尋</button><button type="button" onclick="clearSearch()">清除</button></form><p id="searchStatus" role="status"></p><div id="rack"></div></section>
 <section hidden><h1>穿搭日誌與試穿相簿</h1>
 <div class="line"><button onclick="viewHistory(false)">穿搭歷史</button><button onclick="viewHistory(true)">試穿相簿</button></div>
 <div id="gallery" hidden><p>只保存在這台電腦。成品分數來自各次評分，建議用相同需求和氣溫比較。</p>
@@ -94,11 +120,13 @@ summary{cursor:pointer;font-weight:600}
 <label><input type="checkbox" id="demo7"> 包含示範單品</label>
 <div class="line"><button class="primary" id="make7">安排並儲存七天</button><button id="clear7">清除未鎖定安排</button></div>
 <p id="status7" role="status"></p></div><div id="weekGrid" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(325px,100%),1fr));gap:16px;margin:18px 0"></div></section></main>
-<dialog id="add"><form id="form"><div class="bar"><h2>新增衣物</h2><button type="button" onclick="$('add').close()">關閉</button></div>
-<label>衣物照片<input id="file" required type="file" accept="image/jpeg,image/png,image/webp"></label>
+<dialog id="add" aria-labelledby="itemFormTitle"><form id="form"><div class="bar"><h2 id="itemFormTitle">新增衣物</h2><button type="button" onclick="$('add').close()">關閉</button></div>
+<label>衣物照片<input id="file" required type="file" accept="image/jpeg,image/png,image/webp" aria-describedby="itemPhotoHint"></label><small id="itemPhotoHint" hidden>選擇新照片即可替換原照。</small>
 <img id="tagPreview" hidden alt="單品預覽"><div class="line"><button id="localTag" class="primary" type="button">本機辨識單品</button><button id="tag" hidden type="button" onclick="tagPhoto()">送到 Gemini 辨識</button></div><div id="candidates" class="line"></div>
-<label>名稱<input id="name" required maxlength="50" placeholder="例如：淺藍襯衫"></label><label>分類<select id="slot"><option>上衣</option><option>下身</option><option>鞋子</option></select></label>
-<label>風格與適用天氣<input id="tags" maxlength="100" placeholder="簡約 韓系 正式 微涼"></label><p id="addError"></p><button class="primary">存入衣櫃</button></form></dialog>
+<label>名稱<input id="name" required maxlength="50" placeholder="例如：淺藍襯衫"></label><label>分類<select id="slot"><option>上衣</option><option>下身</option><option>鞋子</option><option>外套</option></select></label>
+<label>風格與適用天氣<input id="tags" maxlength="100" placeholder="簡約 韓系 正式 微涼" aria-describedby="outerwearTagHint"></label>
+<small id="outerwearTagHint" hidden>可加上「薄款」、「保暖」或「防潑水」標籤，讓天氣搭配更貼近這件外套。</small>
+<p id="addError" role="status"></p><button class="primary" id="saveItem">存入衣櫃</button></form></dialog>
 <div id="msg" role="status"></div>
 <dialog id="photoRoom" aria-labelledby="photoTitle" style="width:min(920px,96vw)">
 <div class="bar"><h2 id="photoTitle">真人姿勢生成</h2><button id="backPose">返回人台</button></div>
@@ -145,7 +173,7 @@ summary{cursor:pointer;font-weight:600}
 <label>身體厚度<input type="range" id="meshDepth" min="75" max="135" value="100"></label>
 <label>衣物寬鬆度<input type="range" id="meshEase" min="0" max="18" value="5"></label>
 <label><input type="checkbox" id="meshBare"> 只看人台</label>
-<p><small>左右拖動人台可旋轉。正面使用單品照片，側背以每一列的衣物顏色漸變近似。厚度、版型和肢體比例為推估，無法判斷實際尺寸。</small></p>
+<p><small>左右拖動人台可旋轉。側面和背面依正面照片的布料紋理模擬，版型與尺寸僅供參考。</small></p>
 <div class="line"><button id="meshSave" class="primary">下載預覽 PNG</button><button id="meshObj">匯出 OBJ 幾何</button><button id="meshReset">重設</button></div>
 </div></div></dialog>
 <dialog id="studio" aria-labelledby="studioTitle">
@@ -155,6 +183,7 @@ summary{cursor:pointer;font-weight:600}
 <img id="realImage" hidden alt="AI 模特兒試穿示意" style="width:100%;max-height:66vh;object-fit:contain;border-radius:12px"></div>
 <div>
 <div class="line" id="layers"></div>
+<div class="outerwear-card" id="fitOuterwear" hidden></div>
 <div class="info"><img id="piece" alt="去背結果"><div><b id="pieceName"></b><br><small id="cutStatus" role="status"></small></div></div>
 <div class="line"><button id="deep" class="primary">整套深度去背</button><button id="switchCut">背景色去背</button></div>
 <small role="status" id="cutReport"></small>
@@ -225,15 +254,56 @@ function toast(t){$('msg').textContent=t;clearTimeout(timer);timer=setTimeout(()
 window.onunhandledrejection=e=>toast(e.reason.message||'請重新啟動本機服務')
 async function api(op,v={}){const r=await fetch('/api',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({op,...v})});if(!r.ok)throw Error('操作失敗，請檢查資料或連線');return r.json()}
 function photo(i){return '<div role="img" aria-label="'+esc(i.name)+'" class="photo" style="background-image:url('+(i.photo||'/items.png')+');'+(i.photo?'':'background-size:300%;background-position:'+i.id%3*50+'% '+Math.floor(i.id/3)*50+'%')+'"></div>'}
-function page(n){document.querySelectorAll('section').forEach((el,j)=>el.hidden=n!==j);document.querySelectorAll('nav button').forEach((b,j)=>b.classList.toggle('on',j===n));if(n===1)wardrobe();if(n===2)journal();if(n===3)browsePage(0);if(n===4)showNotes();if(n===5)renderWeek();window.scrollTo(0,0)}
-function openAdd(){$('form').reset();resetSuggestions();$('addError').textContent='';$('add').showModal()}
+function page(n){document.querySelectorAll('section').forEach((el,j)=>el.hidden=n!==j);document.querySelectorAll('nav button').forEach((b,j)=>b.classList.toggle('on',j===n));if(n===0)refreshManual();if(n===1)wardrobe();if(n===2)journal();if(n===3)browsePage(0);if(n===4)showNotes();if(n===5)renderWeek();window.scrollTo(0,0)}
+let editingItem=null
+const outfitSlots=['上衣','下身','鞋子','外套']
+const outerwearSlot=outfitSlots.at(-1)
+function updateOuterwearHint(){$('outerwearTagHint').hidden=$('slot').value!==outerwearSlot}
+$('slot').onchange=updateOuterwearHint
+function openAdd(){openItemForm()}
+function openItemForm(id){
+ const existing=id?s.items.find(i=>i.id===id):null
+ if(id&&(!existing?.photo||existing.catalog))return
+ editingItem=existing
+ $('form').reset();resetSuggestions();$('addError').textContent=''
+ $('itemFormTitle').textContent=existing?'編輯衣物':'新增衣物'
+ $('saveItem').textContent=existing?'儲存修改':'存入衣櫃'
+ $('file').required=!existing;$('itemPhotoHint').hidden=!existing
+ if(existing){
+  for(const key of ['name','slot','tags'])$(key).value=existing[key]
+  $('tagPreview').src=existing.photo;$('tagPreview').hidden=false
+ }
+ updateOuterwearHint();$('add').showModal()
+}
 async function jpeg(src,i){
  const img=new Image();img.src=src;await img.decode()
  const canvas=document.createElement('canvas'),w=img.width/(i?3:1),h=img.height/(i?3:1),scale=Math.min(1,800/Math.max(w,h))
  canvas.width=w*scale;canvas.height=h*scale;const ctx=canvas.getContext('2d');ctx.fillStyle='white';ctx.fillRect(0,0,canvas.width,canvas.height)
  ctx.drawImage(img,i?i.id%3*w:0,i?Math.floor(i.id/3)*h:0,w,h,0,0,canvas.width,canvas.height);return canvas.toDataURL('image/jpeg',.83)
 }
-$('form').onsubmit=async e=>{e.preventDefault();const url=URL.createObjectURL($('file').files[0]);try{s=await api('add',{name:$('name').value,slot:$('slot').value,tags:$('tags').value,photo:await jpeg(url)});$('add').close();$('filter').value='全部';clearSearch();page(1);plan()}catch{$('addError').textContent='請選擇可讀的圖片並填寫名稱'}finally{URL.revokeObjectURL(url)}}
+$('add').addEventListener('cancel',e=>{if($('saveItem').disabled)e.preventDefault()})
+$('form').onsubmit=async e=>{
+ e.preventDefault()
+ if($('saveItem').disabled)return
+ const existing=editingItem,file=$('file').files[0]
+ const fields={name:$('name').value.trim(),slot:$('slot').value,tags:$('tags').value}
+ if(!fields.name||(!existing&&!file)){
+  $('addError').textContent='請填寫名稱並選擇衣物照片。';return
+ }
+ $('saveItem').disabled=$('form').inert=true
+ $('addError').textContent='儲存中…'
+ try{
+  if(file)fields.photo=await photoData(file)
+  s=existing?await api('editItem',{...fields,id:existing.id}):await api('add',fields)
+  if(existing&&existing.slot!==fields.slot&&locks[existing.slot]===existing.id)delete locks[existing.slot]
+  $('add').close()
+  if(!existing)$('filter').value='全部'
+  else if($('filter').value!=='全部')$('filter').value=fields.slot
+  clearSearch();page(1);plan()
+  if(existing)toast('已儲存衣物修改')
+ }catch{$('addError').textContent='儲存失敗，請確認照片與本機服務。'}
+ finally{$('saveItem').disabled=$('form').inert=false}
+}
 let ranking=null,requestId=0
 function clearSearch(){requestId++;ranking=null;$('query').value='';$('searchStatus').textContent='';wardrobe()}
 $('find').onsubmit=e=>{e.preventDefault();searchItems()}
@@ -253,7 +323,7 @@ function wardrobe(){
  $('rack').innerHTML=['個人衣物','示範單品'].map((title,n)=>{
  let a=s.items.filter(i=>!i.catalog&&!!i.photo===!n&&($('filter').value==='全部'||i.slot===$('filter').value))
  if(ranking)a=a.filter(i=>ranking.has(i.id)).sort((i,j)=>ranking.get(i.id)-ranking.get(j.id))
- return '<h2>'+title+' · '+a.length+'</h2><div class="grid">'+a.map(i=>`<div class="tile">${photo(i)}<b>${esc(i.name)}</b><small>${esc(i.tags)}</small><div><button onclick="searchItems('${i.id}')">找相似</button><button onclick="fitting(['${i.id}'])">去背預覽</button>${i.wash?'':`<button onclick="pin('${i.id}')">用這件搭</button>`}<button onclick="modify('wash','${i.id}')">${i.wash?'洗好了':'送洗'}</button>${n?'':`<button onclick="modify('delete','${i.id}')">刪除</button>`}</div></div>`).join('')+'</div>'+(a.length?'':'<p>這裡還沒有衣物。</p>')+'<br>'}).join('')
+ return '<h2>'+title+' · '+a.length+'</h2><div class="grid">'+a.map(i=>`<div class="tile">${photo(i)}<b>${esc(i.name)}</b><small>${esc(i.tags)}</small><div><button onclick="searchItems('${i.id}')">找相似</button>${i.slot===outerwearSlot?'':`<button onclick="fitting(['${i.id}'])">去背預覽</button>`}${i.wash?'':`<button onclick="pin('${i.id}')">用這件搭</button>`}<button onclick="modify('wash','${i.id}')">${i.wash?'洗好了':'送洗'}</button>${n?'':`<button onclick="openItemForm('${i.id}')">編輯</button><button onclick="modify('delete','${i.id}')">刪除</button>`}</div></div>`).join('')+'</div>'+(a.length?'':'<p>這裡還沒有衣物。</p>')+'<br>'}).join('')
 }
 async function modify(op,id){if(op==='delete'&&!confirm('刪除這件衣物與照片？'))return;let i=item(id);s=await api(op,{id});if(locks[i.slot]===id)delete locks[i.slot];wardrobe();plan()}
 let offset=0,browseId=0
@@ -284,13 +354,66 @@ function showProfile(){
 }
 $('learn').checked=localStorage.getItem('wearlyLearn')!=='off'
 $('learn').onchange=()=>{localStorage.setItem('wearlyLearn',$('learn').checked?'on':'off');plan()}
+const manualFields=['manualTop','manualBottom','manualShoes','manualOuterwear'].map($)
+let recording=false
+const manualIds=()=>manualFields.map(select=>select.value).filter((id,n)=>n<3||id)
+const availableOuterwear=()=>s.items.filter(i=>i.slot===outerwearSlot&&i.photo&&!i.catalog&&!i.wash)
+function wornOutfitsToday(){
+ const now=new Date()
+ const day=[now.getFullYear(),String(now.getMonth()+1).padStart(2,'0'),String(now.getDate()).padStart(2,'0')].join('-')
+ return new Set(s.logs.filter(row=>row.kind==='穿過'&&row.day===day).map(row=>JSON.stringify(row.ids)))
+}
+function refreshManual(){
+ if(!s)return
+ const available=s.items.filter(i=>!i.catalog&&!i.wash&&(i.photo||$('demo').checked))
+ for(const [n,select] of manualFields.entries()){
+  const chosen=select.value,slot=outfitSlots[n],optional=slot===outerwearSlot
+  const items=optional?availableOuterwear():available.filter(i=>i.slot===slot)
+  const empty=items.length?(optional?'不加外套':'請選擇'+slot):'目前沒有可選'+slot
+  const placeholder=new Option(empty,'')
+  const options=items.map(i=>new Option(i.name+(i.photo?'':'（示範）'),i.id))
+  select.replaceChildren(placeholder,...options)
+  select.disabled=!items.length
+  if(items.some(i=>i.id===chosen))select.value=chosen
+ }
+ showManual()
+}
+function showManual(){
+ const ids=manualIds(),selected=ids.map(item),ready=selected.every(Boolean)
+ manualFields.forEach((select,n)=>{
+  $(select.id+'Preview').innerHTML=selected[n]?photo(selected[n]):''
+ })
+ const saved=ready&&s.logs.some(row=>row.kind==='收藏'&&row.ids.length===ids.length&&row.ids.every((id,n)=>id===ids[n]))
+ const worn=ready&&wornOutfitsToday().has(JSON.stringify(ids))
+ $('manualTry').disabled=!ready
+ $('manualWear').textContent=worn?'今天已記錄':'今天穿這套'
+ $('manualWear').disabled=!ready||worn||recording
+ $('manualSave').textContent=saved?'已收藏':'收藏這套'
+ $('manualSave').disabled=!ready||saved||recording
+}
+for(const select of manualFields)select.onchange=showManual
+$('manualTry').onclick=()=>fitting(manualIds())
+$('manualWear').onclick=()=>record('穿過',manualIds())
+$('manualSave').onclick=()=>record('收藏',manualIds())
+
 async function plan(critic=false){
- showProfile()
+ if(!s)return
+ showProfile();refreshManual()
  critic=critic===true
- if(critic&&!confirm('將重新挑選最多 '+$('lookCount').value+' 套，把最多 '+(3*$('lookCount').value)+' 張單品縮圖、名稱、偏好分數、需求、長期偏好與氣溫送給 Gemini 評選。可能產生 API 費用。繼續嗎？'))return
+ if(critic&&!confirm('將重新挑選最多 '+$('lookCount').value+' 套，把最多 '+(outfitSlots.length*$('lookCount').value)+' 張單品縮圖、名稱、偏好分數、需求、長期偏好與氣溫送給 Gemini 評選。可能產生 API 費用。繼續嗎？'))return
  let ticket=++seq;pinned();$('results').textContent='正在從衣櫃挑選單品…'
+ const input=$('temp'),temp=input.valueAsNumber
+ if(!Number.isInteger(temp)||!input.validity.valid){$('results').textContent='請輸入 −30 至 55 度的整數。';return}
  if(critic)$('results').textContent='正在比較配色、場合和氣溫…'
- try{let r=await api('plan',{count:Number($('lookCount').value),learn:$('learn').checked,q:$('q').value,temp:Number($('temp').value),demo:$('demo').checked,visual:$('visual').checked,cloud:$('cloud').checked,explore:$('explore').checked,critic,locks});if(ticket!==seq)return;if(r.error){$('results').textContent=r.error;return}data=r;index=0;draw();$('modelInfo').textContent=!r.modelInfo?'相似偏好與模型已關閉':('可用回饋 '+r.modelInfo.count+' 筆 · '+(r.modelInfo.active?'已套用本機邏輯迴歸模型':'先使用特徵偏好，累積正負兩類回饋後啟用模型'))}catch{if(ticket===seq)$('results').textContent='無法連線，請確認本機服務正在執行。'}
+ try{
+  const r=await api('plan',{count:Number($('lookCount').value),learn:$('learn').checked,q:$('q').value,temp,
+   rainy:$('rainy').checked,variable:$('variable').checked,demo:$('demo').checked,
+   visual:$('visual').checked,cloud:$('cloud').checked,explore:$('explore').checked,critic,locks})
+  if(ticket!==seq)return
+  if(r.error){$('results').textContent=r.error;return}
+  data=r;index=0;draw()
+  $('modelInfo').textContent=!r.modelInfo?'相似偏好與模型已關閉':('可用回饋 '+r.modelInfo.count+' 筆 · '+(r.modelInfo.active?'已套用本機邏輯迴歸模型':'先使用特徵偏好，累積正負兩類回饋後啟用模型'))
+ }catch{if(ticket===seq)$('results').textContent='無法連線，請確認本機服務正在執行。'}
 }
 async function checkService(button,op){
  if(op==='checkGemini'&&!confirm('送出一次簡短的 Gemini 測試請求，可能產生 API 費用。只傳測試文字。'))return
@@ -327,44 +450,193 @@ function noteSource(src){
  try{let url=new URL(src);if(url.protocol==='https:')return '<a target="_blank" rel="noopener noreferrer" href="'+esc(url.href)+'">'+esc(url.hostname)+'</a>'}catch{}
  return esc(src)
 }
+function weatherCard(look){
+ const weather=look.weatherDisplay,message=look.weatherStatus
+ if(!weather)return `<p class="weather-message">${esc(message||look.weatherWhy||'')}</p>`
+ const notes=message?[message]:weather.notes
+ return `<div class="weather-layout"><div class="weather-reading">
+  <span class="weather-temperature">${esc(weather.temp)}<span>°C</span></span>
+  <span class="weather-climate">${esc(weather.climate)}</span></div>
+  <ul class="weather-notes">${notes.map(note=>`<li>${esc(note)}</li>`).join('')}</ul></div>`
+}
+function lookOuterwearCard(id){
+ const jacket=item(id),choices=availableOuterwear()
+ if(!choices.length&&!jacket)return ''
+ const options=choices.map(i=>`<option value="${i.id}" ${id===i.id?'selected':''}>${esc(i.name)}</option>`).join('')
+ return `<div class="outerwear-card"><div class="outerwear-photo">${jacket?photo(jacket):''}</div>
+ <div class="outerwear-controls"><label for="lookOuterwear">外套（選填）</label>
+ <select id="lookOuterwear" ${locks[outerwearSlot]?'disabled':''}><option value="">不加外套</option>${options}</select></div></div>`
+}
 function draw(){
  pinned();let l=data.looks[index]
  $('results').innerHTML=`<div class="bar"><div class="line">${data.looks.map((x,n)=>`<button class="${index===n?'on':''}" onclick="index=${n};draw()">搭配 ${n+1}${x.scores?' · '+x.total+' 分':''}</button>`).join('')}</div><small>${esc(data.mode)}</small></div>
  ${l.scores?`<div class="tip"><b>配色 ${l.scores[0]}/40　場合 ${l.scores[1]}/35　氣溫 ${l.scores[2]}/25</b><p>${esc(l.tip)}</p><small>Gemini 主觀評分，僅供穿搭參考</small></div>`:''}
- <div class="trio">${l.ids.map(id=>{let i=item(id);return `<div class="tile">${photo(i)}<b>${esc(i.name)}</b><small>${i.catalog?'商品試搭':i.photo?'我的衣物':'示範'} · ${i.slot}</small><div><button onclick="toggle('${id}')" class="${locks[i.slot]===id?'on':''}">${locks[i.slot]===id?'解鎖':'鎖定'}</button><button onclick="swap('${id}')">換一件</button></div></div>`}).join('')}</div>
- <p>${esc(l.why)}</p>${data.notes.map(n=>`<div class="tip">${esc(n.tip)}<br><small>${noteSource(n.source)}</small></div>`).join('')}
- <div class="line"><button class="primary" onclick="fitting(data.looks[index].ids)">虛擬試穿</button>${['穿過','收藏','不喜歡'].map((k,n)=>`<button onclick="record('${k}')">${n?k:'今天穿這套'}</button>`).join('')}${s.ai?'<button onclick="review()">AI 看圖評搭</button>':''}</div><p id="review"></p>`
+ <div class="trio">${l.ids.slice(0,3).map(id=>{let i=item(id);return `<div class="tile">${photo(i)}<b>${esc(i.name)}</b><small>${i.catalog?'商品試搭':i.photo?'我的衣物':'示範'} · ${i.slot}</small><div><button onclick="toggle('${id}')" class="${locks[i.slot]===id?'on':''}">${locks[i.slot]===id?'解鎖':'鎖定'}</button><button onclick="swap('${id}')">換一件</button></div></div>`}).join('')}</div>
+ ${lookOuterwearCard(l.ids[3])}
+ <p>${esc(l.why)}</p><div id="lookWeather" class="weather-card" role="status">${weatherCard(l)}</div>
+ ${data.notes.map(n=>`<div class="tip">${esc(n.tip)}<br><small>${noteSource(n.source)}</small></div>`).join('')}
+ <div class="line"><button class="primary" onclick="fitting(data.looks[index].ids)">虛擬試穿</button><button id="recommendWear" onclick="record('穿過')">今天穿這套</button><button onclick="record('收藏')">收藏</button><button onclick="record('不喜歡')">不喜歡</button>${s.ai?'<button onclick="review()">AI 看圖評搭</button>':''}</div><p id="review"></p>`
+ showRecommendedWear()
+ const select=$('lookOuterwear')
+ if(select)select.onchange=()=>{
+  const ids=l.ids.slice(0,3)
+  if(select.value)ids.push(select.value)
+  updateLook(l,ids)
+  $('lookOuterwear')?.focus()
+ }
 }
 function swap(id){
  let i=item(id);if(locks[i.slot])return toast('請先解鎖這件單品')
  let pool=$('explore').checked?data.products.filter(x=>x.slot===i.slot):s.items.filter(x=>!x.catalog&&x.slot===i.slot&&!x.wash&&(x.photo||$('demo').checked))
  if($('explore').checked&&pool.length<2)return toast('其他候選使用相同單品，請到探索單品挑選')
  if(pool.length<(i.catalog?1:2))return toast('目前沒有其他可換的單品')
- let l=data.looks[index];l.ids[l.ids.indexOf(id)]=pool[(pool.findIndex(x=>x.id===id)+1)%pool.length].id;l.why='已手動更換單品，請確認是否符合你的需求。';delete l.scores;delete l.total;delete l.tip;data.mode='手動調整';draw()
+ const look=data.looks[index]
+ const replacement=pool[(pool.findIndex(x=>x.id===id)+1)%pool.length].id
+ return updateLook(look,look.ids.map(k=>k===id?replacement:k))
+}
+async function updateLook(look,ids){
+ look.ids=ids
+ look.why='已手動更換單品，請確認是否符合你的需求。'
+ look.weatherStatus='正在更新穿著建議…'
+ delete look.scores;delete look.total;delete look.tip;data.mode='手動調整';draw()
+ let weather
+ try{weather=await api('weatherReason',{...data.weather,ids})}catch{}
+ if(look.ids!==ids)return
+ if(weather){
+  look.weatherWhy=weather.weatherWhy;look.weatherDisplay=weather.weatherDisplay;look.weatherStatus=''
+ }else look.weatherStatus='暫時無法更新，請按「搭配看看」重試。'
+ if(data.looks[index]===look&&$('lookWeather'))$('lookWeather').innerHTML=weatherCard(look)
 }
 async function review(){
- if(!confirm('將這三張衣物照與本次需求傳送至 Gemini 進行評搭？'))return
+ if(!confirm('將這套的單品照片與本次需求傳送至 Gemini 進行評搭？'))return
  let el=$('review');el.textContent='分析照片中…'
  try{let photos=await Promise.all(data.looks[index].ids.map(id=>item(id).photo||jpeg('/items.png',item(id))));el.textContent=(await api('review',{photos,q:$('q').value})).review}catch{el.textContent='本次評搭失敗，請確認 API 設定。'}
 }
-async function record(kind){if(kind==='穿過'&&data.looks[index].ids.some(k=>item(k).catalog))return toast('試搭商品可收藏，無法登記為已穿。');s=await api('log',{kind,ids:data.looks[index].ids});showProfile();toast('已記錄至穿搭日誌');if(kind==='不喜歡')plan()}
+function showRecommendedWear(){
+ const button=$('recommendWear')
+ if(!button)return
+ const worn=wornOutfitsToday().has(JSON.stringify(data.looks[index].ids))
+ button.textContent=worn?'今天已記錄':'今天穿這套'
+ button.disabled=worn||recording
+}
+async function record(kind,ids=data.looks[index].ids,requireFavorite=false){
+ if(recording)return false
+ recording=true
+ showManual();showRecommendedWear()
+ try{
+  const result=await api('log',{kind,ids,requireFavorite})
+  if(result.error){toast(result.error);return false}
+  s=result;showProfile()
+  toast(kind==='收藏'?'已收藏至穿搭日誌':'已記錄至穿搭日誌')
+  if(kind==='不喜歡')plan()
+  return true
+ }catch{
+  toast(kind==='收藏'?'收藏失敗，請確認本機服務。':'記錄失敗，請確認本機服務。')
+  return false
+ }finally{
+  recording=false
+  showManual();showRecommendedWear()
+ }
+}
+async function replayFavorite(ids,button){
+ button.disabled=true
+ try{
+  const {items,error}=await api('favoriteLook',{ids})
+  if(error){toast(error);return}
+  await fitting(ids,items)
+ }catch{toast('無法讀取收藏，請確認本機服務。')}
+ finally{button.disabled=false}
+}
+async function cancelFavorite(ids){
+ const logs=$('logs')
+ if(logs.inert)return
+ logs.inert=true
+ try{
+  s=await api('unfavorite',{ids})
+  journal();plan();toast('已取消收藏')
+ }catch{toast('取消收藏失敗，請確認本機服務。')}
+ finally{logs.inert=false}
+}
 function journal(){
  if(!$('gallery').hidden){loadFits();return}
- const rows=s.logs.filter(l=>(!$('historyKind').value||$('historyKind').value===l.kind)&&(!$('historyDate').value||$('historyDate').value===l.day)&&l.names.join(' ').toLowerCase().includes($('historyText').value.trim().toLowerCase()))
+ const kind=$('historyKind').value,day=$('historyDate').value,text=$('historyText').value.trim().toLowerCase()
+ const rows=[],seenFavorites=new Set()
+ for(const row of s.logs){
+  if(kind&&kind!==row.kind||day&&day!==row.day)continue
+  const items=row.ids.map(item),favorite=row.kind==='收藏'
+  const names=favorite?items.map((i,n)=>i?.name??row.names[n]):row.names
+  if(!names.join(' ').toLowerCase().includes(text))continue
+  if(favorite){
+   const key=JSON.stringify(row.ids)
+   if(seenFavorites.has(key))continue
+   seenFavorites.add(key)
+  }
+  rows.push({...row,items,names})
+ }
  $('historyCount').textContent=rows.length+' 筆 · 穿過 '+rows.filter(l=>l.kind==='穿過').length+' 次'
- $('logs').innerHTML=rows.map(l=>`<div class="board" style="margin-bottom:14px"><small>${l.day} · ${l.kind}</small><p>${l.names.map(esc).join(' ＋ ')}</p><div class="line">${l.ids.map(id=>item(id)?'<div style="width:90px">'+photo(item(id))+'</div>':'').join('')}</div></div>`).join('')||'目前沒有符合的穿搭紀錄。'}
-async function weather(){
- let [lat,lon]=$('city').value.split(',');$('weather').textContent='查詢中…'
- try{let r=await fetch('https://api.open-meteo.com/v1/forecast?latitude='+lat+'&longitude='+lon+'&current=temperature_2m',{signal:AbortSignal.timeout(7000)});$('temp').value=Math.round((await r.json()).current.temperature_2m);$('weather').innerHTML='目前氣溫 · <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo</a>';plan()}catch{$('weather').textContent='無法取得氣溫，請手動設定'}
+ const logs=$('logs')
+ const worn=wornOutfitsToday()
+ logs.innerHTML=rows.map((row,n)=>{
+  const pictures=row.items.filter(Boolean).map(i=>'<div style="width:90px">'+photo(i)+'</div>').join('')
+  const wornToday=worn.has(JSON.stringify(row.ids))
+  const actions=row.kind==='收藏'?`<div class="line" data-favorite="${n}">
+   <button type="button" class="primary" ${wornToday?'disabled':''}>${wornToday?'今天已記錄':'今天穿這套'}</button>
+   <button type="button">再試穿這套</button><button type="button">取消收藏</button></div>`:''
+  return `<div class="board" style="margin-bottom:14px"><small>${esc(row.day)} · ${esc(row.kind)}</small>
+   <p>${row.names.map(esc).join(' ＋ ')}</p><div class="line">${pictures}</div>${actions}</div>`
+ }).join('')||'目前沒有符合的穿搭紀錄。'
+ for(const controls of logs.querySelectorAll('[data-favorite]')){
+  const {ids}=rows[Number(controls.dataset.favorite)]
+  const [wear,replay,cancel]=controls.querySelectorAll('button')
+  wear.onclick=async()=>{
+   if(logs.inert)return
+   logs.inert=true
+   try{
+    if(await record('穿過',ids,true)&&$('gallery').hidden)journal()
+   }finally{logs.inert=false}
+  }
+  replay.onclick=()=>replayFavorite(ids,replay)
+  cancel.onclick=()=>cancelFavorite(ids)
+ }
 }
-$('city').onchange=$('temp').oninput=()=>$('weather').textContent='手動設定'
+let weatherRequest=0
+function manualWeather(){weatherRequest++;$('weather').textContent='手動設定'}
+$('temp').oninput=manualWeather
+$('city').onchange=()=>{
+ manualWeather();$('rainy').checked=$('variable').checked=false;plan()
+}
+for(const id of ['rainy','variable'])$(id).onchange=()=>{manualWeather();plan()}
+$('weatherLookup').onclick=async()=>{
+ const ticket=++weatherRequest,city=$('city'),button=$('weatherLookup'),report=$('weather')
+ const [latitude,longitude]=city.value.split(',')
+ const query=new URLSearchParams({latitude,longitude,timezone:'Asia/Taipei',forecast_days:1,current:'temperature_2m',
+  daily:'temperature_2m_min,temperature_2m_max,temperature_2m_mean,precipitation_probability_max'})
+ button.disabled=true;report.textContent='查詢中…'
+ try{
+  const response=await fetch('https://api.open-meteo.com/v1/forecast?'+query,{signal:AbortSignal.timeout(7000)})
+  if(!response.ok)throw Error()
+  const {current,daily}=await response.json()
+  if(ticket!==weatherRequest)return
+  const temp=current?.temperature_2m
+  if(!Number.isFinite(temp)||temp< -30||temp>55)throw Error()
+  const today=Array.isArray(daily?.time)?forecastFor(daily,daily.time[0],city.selectedOptions[0].text):null
+  $('temp').value=Math.round(temp)
+  $('rainy').checked=!!today&&today.rain>=50
+  $('variable').checked=!!today&&today.high-today.low>=8
+  const range=today?' · '+today.low+'～'+today.high+'°C':''
+  const rain=today?.rain!=null?' · 最高降雨機率 '+today.rain+'%':''
+  report.innerHTML='目前氣溫 '+$('temp').value+'°C'+range+rain+' · <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo</a>'
+  plan()
+ }catch{if(ticket===weatherRequest)report.textContent='無法取得天氣，請手動設定。'}
+ finally{button.disabled=false}
+}
 $('chips').innerHTML=['上課','面試','約會','運動','韓系','日系'].map(k=>`<button onclick="$('q').value='${k}';plan()">${k}</button>`).join('')
 async function tagPhoto(){
  let file=$('file').files[0];if(!file)return $('addError').textContent='請先選一張衣物照片。'
  if(!confirm('把一張單品縮圖送到 Gemini 辨識？可能產生 API 費用。'))return
  let url=URL.createObjectURL(file);$('localTag').disabled=$('tag').disabled=true;$('addError').textContent='辨識中…'
- try{let r=await api('tag',{photo:await jpeg(url)});if(file!==$('file').files[0])return
- for(let k of ['name','tags','slot'])$(k).value=r[k];$('addError').textContent='請確認標註結果再存入。'}
+ try{let r=await api('tag',{photo:await jpeg(url)});if(file!==$('file').files[0]||!$('add').open)return
+ for(let k of ['name','tags','slot'])$(k).value=r[k];updateOuterwearHint();$('addError').textContent='請確認標註結果再存入。'}
  catch{$('addError').textContent='無法辨識，請手動填寫。'}finally{URL.revokeObjectURL(url);$('localTag').disabled=$('tag').disabled=false}
 }
 fetch('/state').then(r=>r.json()).then(v=>{s=v;$('critic').hidden=$('checkKey').hidden=$('tag').hidden=$('cloudLabel').hidden=!v.ai;$('checkGemini').textContent=v.ai?'Gemini 已設定，尚未測試':'未設定 GEMINI_API_KEY';$('memory').value=v.memory;plan()})
@@ -423,19 +695,24 @@ function defaults(g){
  recut(g)
  while(g.removed>.89&&g.cut>2){g.cut=Math.floor(g.cut*.65);recut(g)}
 }
-async function prepareGarment(id){
- const i=item(id),img=new Image()
+async function prepareGarment(i){
+ const img=new Image()
  img.src=i.photo||await jpeg('/items.png',i)
  await img.decode()
  const src=canvasFit(img.naturalWidth,img.naturalHeight)
  src.getContext('2d').drawImage(img,0,0)
  const g={i,src};defaults(g);return g
 }
-async function fitting(ids){
+async function fitting(ids,items=ids.map(item)){
  const token=++fitToken
  try{
-  const next=await Promise.all(ids.map(prepareGarment))
+  const jacket=items.find(i=>i.slot===outerwearSlot)
+  const next=await Promise.all(items.filter(i=>i.slot!==outerwearSlot).map(prepareGarment))
   if(token!==fitToken)return
+  const card=$('fitOuterwear')
+  card.hidden=!jacket
+  card.innerHTML=jacket?`<div class="outerwear-photo">${photo(jacket)}</div>
+   <div class="outerwear-controls"><b>${esc(jacket.name)}</b><small>搭配外套以照片預覽，試穿圖顯示基本三件。</small></div>`:''
   garments=next;dragFit=null
   $('tuck').checked=false
   const shoe=next.find(g=>g.i.slot==='鞋子')

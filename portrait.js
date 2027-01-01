@@ -11,6 +11,7 @@ $('file').onchange=async()=>{
  const file=$('file').files[0]
  resetSuggestions()
  $('addError').textContent=''
+ if(editingItem){$('tagPreview').src=editingItem.photo;$('tagPreview').hidden=false}
  if(!file)return
  try{
   const photo=await photoData(file)
