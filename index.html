@@ -1,0 +1,847 @@
+<!doctype html><html lang="zh-Hant"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>日著 · AI 衣櫃</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#faf9f5;color:#23382e;font:15px/1.65 "Microsoft JhengHei",sans-serif}header,.bar,nav,.line{display:flex;align-items:center;gap:10px;flex-wrap:wrap}header{padding:18px 5%;border-bottom:1px solid #dadfd5;justify-content:space-between}strong{font:italic bold 28px Georgia;letter-spacing:-1px}button,input,textarea,select{font:inherit;color:inherit;background:transparent;border:1px solid #ccd3c9;border-radius:10px;padding:9px 14px}button{cursor:pointer;font-size:14px}button:hover,.on{background:#e1eadc}button:disabled{opacity:.5;cursor:wait}nav button{border:0;border-radius:20px}.primary{background:#214a37;color:white;border:none;padding:12px 22px}.primary:hover{background:#39634d}main{max-width:1170px;margin:40px auto;padding:0 24px}.bar{justify-content:space-between}h1{font-size:clamp(28px,4vw,42px);letter-spacing:-1px;margin:0 0 15px}h2{margin:0 0 12px}small,#status{font-size:13px;color:#607566}.layout{display:grid;grid-template-columns:35% 1fr;gap:32px;margin-top:12px}aside{padding:26px;background:#edf0e7;border-radius:21px;align-self:start}textarea{width:100%;resize:vertical;background:#fff;border:0;padding:15px}label{display:block;margin:15px 0 8px}input[type=number]{width:85px}input[type=checkbox]{accent-color:#214a37}.board{background:#fff;border:1px solid #e6e5de;padding:22px;border-radius:21px}.photo{width:100%;aspect-ratio:1;background:center/contain no-repeat;mix-blend-mode:multiply}.grid{display:grid;grid-template-columns:repeat(4,1fr);gap:16px}.trio{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin:22px 0}.tile{background:#f5f4f0;border-radius:14px;padding:13px;min-width:0;overflow-wrap:anywhere}.tile button{padding:5px 9px;font-size:13px;margin:6px 3px 0 0}.tile b{display:block;margin-top:12px}.tip{border-left:3px solid #c3ac79;padding-left:14px;margin:18px 0;font-size:14px}dialog{border:0;border-radius:20px;width:min(430px,94%);padding:24px;color:inherit}dialog::backdrop{background:#182a2366}dialog input,dialog select{width:100%}a{color:inherit}#msg{position:fixed;bottom:20px;left:50%;transform:translateX(-50%);background:#243f33;color:white;border-radius:10px;padding:10px 20px;z-index:5}#msg:empty,[hidden]{display:none!important}#weather{font-size:13px}hr{border:0;border-top:1px solid #d9ddd4;margin:22px 0}#results{min-width:0}p{overflow-wrap:anywhere} @media(max-width:800px){.layout{grid-template-columns:1fr;gap:18px}.grid{grid-template-columns:repeat(2,1fr)}main{margin:18px auto;padding:0 12px}aside,.board{padding:16px}.trio{gap:5px}.tile{padding:7px}.trio b{font-size:13px}nav button{padding:7px}header{gap:4px;padding:12px}strong{font-size:22px}}
+#studio{width:min(820px,96vw);max-height:94dvh;padding:20px}
+#studio .room{display:grid;grid-template-columns:1.3fr 1fr;gap:22px;margin-top:12px}
+#stage{width:min(100%,38.89vh,383px);height:auto;aspect-ratio:5/9;margin:auto;display:block;touch-action:none;cursor:grab}
+.paper{display:grid;place-items:center;min-width:0;background:#f4f2ec;border-radius:18px;overflow:hidden}
+#studio label{margin:9px 0;font-size:14px}#studio input{accent-color:#214a37;padding:0;margin:0}
+#studio input[type=checkbox]{width:auto}#studio .line{gap:6px}#studio button{padding:7px 11px}
+#studio h2{margin:0}#studio p{margin:8px 0}#studio select{padding:6px}
+#piece{height:82px;width:82px;object-fit:contain;background:repeating-conic-gradient(#eee 0 25%,#fafafa 0 50%) 0 / 16px 16px;border-radius:9px}
+#studio .info{display:flex;align-items:center;gap:12px;margin:12px 0;overflow-wrap:anywhere}
+@media(max-width:620px){#studio .room{grid-template-columns:1fr;gap:10px}#stage{width:min(100%,23.89dvh)}#studio{padding:12px}#studio .info{margin:6px 0}#piece{height:55px;width:55px}}
+#gpuRoom{width:min(780px,96vw);max-height:95dvh;padding:20px}
+#gpuRoom .gpuGrid{display:grid;grid-template-columns:1.3fr 1fr;gap:18px}
+#gpuView{width:100%;display:block;border-radius:14px;background:#eeeae2;touch-action:none;cursor:crosshair}
+#gpuRoom label{margin:8px 0}#gpuRoom button{padding:8px 11px}
+#gpuRoom input{accent-color:#214a37;padding:5px}#gpuRoom .line{gap:6px}
+#gpuRef{width:64px;height:64px;object-fit:contain}
+@media(max-width:620px){#gpuRoom .gpuGrid{display:block}#gpuView{width:min(100%,34dvh);margin:auto}}
+body{background:#f7f6f1;color:#203b31}
+header{background:#fffefa;box-shadow:0 2px 18px #214a3706;padding:15px 4%}
+strong{display:flex;align-items:center;gap:8px;font:600 21px Georgia,"Microsoft JhengHei",serif;letter-spacing:.03em}
+strong em{font-size:19px;font-weight:400}
+.monogram{display:grid;place-items:center;width:36px;height:36px;border-radius:50% 50% 6px;background:#214a37;color:#fff;font:italic 22px Georgia}
+nav{gap:3px}nav .on{background:#e5ede3;color:#13452f;font-weight:bold}
+button{transition:background .16s,border-color .16s;min-height:38px}
+button:focus-visible,summary:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-visible{outline:3px solid #b48c47;outline-offset:3px}
+.welcome{margin-bottom:24px}.welcome h1{margin:0;line-height:1.4}.welcome small{color:#846134;letter-spacing:.08em;font-weight:bold}
+.layout{gap:22px;grid-template-columns:minmax(310px,34%) minmax(0,1fr)}
+aside{background:#e9eee4;border:1px solid #dce4d8;padding:22px}
+.board,dialog{box-shadow:0 7px 26px #2b493408;border-color:#e4e6db}
+.tile{background:#f5f4ef;border:1px solid #ecebe4}
+.trio .tile{display:flex;flex-direction:column;gap:4px}
+.trio .tile>div:last-child{margin-top:auto}.trio .photo{aspect-ratio:1}
+summary{cursor:pointer;font-weight:600}
+#personalPanel{border-radius:14px;background:#eef2eb;padding:13px;margin-top:14px}
+#personalPanel p,#addError{font-size:14px}
+#tagPreview{width:100%;height:160px;object-fit:contain;background:#f6f6f1;border-radius:14px;margin-bottom:12px}
+#candidates{margin-top:10px;gap:6px}#candidates button{padding:7px 10px}
+#add{width:min(540px,95vw);max-height:92dvh}
+#studio .paper{align-self:start;position:sticky;top:0}
+#weekGrid .photo{aspect-ratio:1}
+@media(max-width:1000px){header nav{order:3;width:100%;flex-wrap:nowrap;overflow:auto;padding:4px 0}nav button{flex:none}}
+@media(max-width:800px){.layout{grid-template-columns:1fr}.welcome{margin-bottom:14px}aside{padding:16px}#studio .paper{position:static}.trio .tile{padding:7px}.trio button{min-height:34px}}
+@media(max-width:470px){.trio{grid-template-columns:1fr;gap:10px}.trio .tile{display:grid;grid-template-columns:34% 1fr;column-gap:14px;align-items:center}.trio .photo{grid-row:1/4;aspect-ratio:1}.trio .tile b{margin:0}.trio .tile>div:last-child{margin:0}.welcome .line button{padding:6px 10px}strong em{display:none}}
+@media(min-width:800px){#meshView{position:sticky;top:10px;align-self:flex-start}}
+</style>
+<header><strong><span class="monogram">W</span> 日著 <em>Wearly</em></strong><nav><button class="on" onclick="page(0)">今日穿搭</button><button onclick="page(1)">我的衣櫃</button><button onclick="page(2)">穿搭日誌</button><button onclick="page(3)">探索單品</button><button onclick="page(4)">穿搭筆記</button><button onclick="page(5)">一週穿搭</button></nav><button class="primary" onclick="openAdd()">＋ 新增衣物</button></header>
+<main><section><div class="bar welcome"><div><small id="localDate"></small><h1>今天想怎麼穿？</h1></div><div class="line"><button onclick="page(5)">我的一週 ↗</button><button onclick="page(2);viewHistory(true)">試穿相簿 ↗</button></div></div><div class="layout"><aside>
+<textarea id="q" rows="3" maxlength="300" aria-label="穿搭需求">今天要去上課，想穿得簡約一點</textarea>
+<div class="line" id="chips"></div>
+<label for="temp">氣溫與地點</label><div class="line"><input id="temp" type="number" min="-30" max="55" value="24"> °C <select id="city" aria-label="城市"><option value="24.99,121.30">桃園</option><option value="25.04,121.56">台北</option><option value="24.81,120.97">新竹</option><option value="24.15,120.67">台中</option><option value="22.63,120.30">高雄</option></select><button onclick="weather()">查氣溫</button></div>
+<small id="weather">手動設定</small><label><input type="checkbox" checked id="demo" onchange="locks={};plan()"> 包含 9 件示範單品</label>
+<label><input type="checkbox" id="visual" checked> 用 FashionCLIP 比對衣物外觀</label>
+<label id="cloudLabel" hidden><input type="checkbox" id="cloud"> 讓 Gemini 從候選中選一套（傳送文字）</label>
+<label><input type="checkbox" id="explore" onchange="plan()"> 用商品庫試搭（保留鎖定單品）</label>
+<button class="primary" style="width:100%" id="go" onclick="plan()">搭配看看 →</button>
+<label>自動搭配套數<select id="lookCount"><option value="3">最多 3 套</option><option value="6">最多 6 套</option></select></label><button id="critic" hidden style="width:100%;margin-top:10px" onclick="plan(true)">Gemini 看圖排名</button>
+<details style="margin-top:16px"><summary>模型連線檢查</summary>
+<button onclick="checkService(this,'diagnose')">測試本機模型</button>
+<p id="diagnose" role="status"></p>
+<button id="checkKey" onclick="checkService(this,'checkGemini')" hidden>測試 Gemini</button>
+<p id="checkGemini" role="status"></p>
+<button type="button" onclick="checkService(this,'criticStatus')">讀取上次評選紀錄（本機）</button>
+<p id="criticStatus" role="status"></p></details>
+<hr><div class="bar"><b>我的長期偏好</b><button onclick="saveMemory()">儲存</button></div><textarea id="memory" rows="2" maxlength="300" placeholder="例如：喜歡日系，不穿短褲" style="margin-top:10px"></textarea><small>偏好會套用到下次搭配。</small><hr><label><input type="checkbox" id="learn" checked>依相似單品調整推薦</label>
+<small>依最近 100 筆收藏、穿過及不喜歡紀錄，在本機推估顏色、款式和風格。整套回饋會套用到每一件。關閉後仍保留原有單品分數。</small>
+<p id="profile" style="white-space:pre-line"></p><small id="modelInfo"></small><p id="pinned"></p></aside>
+<div id="results" class="board"></div></div></section>
+<section hidden><div class="bar"><h1>我的衣櫃</h1><select id="filter" onchange="wardrobe()"><option>全部</option><option>上衣</option><option>下身</option><option>鞋子</option></select></div><details class="board" style="margin-bottom:20px" open><summary>衣櫃缺口與購衣建議</summary><div id="insights"></div></details><form id="find" class="line"><input id="query" placeholder="如 white shirt 或 襯衫" maxlength="150" required><button class="primary">搜尋</button><button type="button" onclick="clearSearch()">清除</button></form><p id="searchStatus" role="status"></p><div id="rack"></div></section>
+<section hidden><h1>穿搭日誌與試穿相簿</h1>
+<div class="line"><button onclick="viewHistory(false)">穿搭歷史</button><button onclick="viewHistory(true)">試穿相簿</button></div>
+<div id="gallery" hidden><p>只保存在這台電腦。成品分數來自各次評分，建議用相同需求和氣溫比較。</p>
+<div class="line"><select id="albumSort"><option value="date">最新優先</option><option value="score">成品高分優先</option></select><button id="prevFits">上一頁</button><button id="nextFits">下一頁</button><span id="albumPage"></span></div>
+<p id="lastRating"></p><div id="fitGrid" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(260px,100%),1fr));gap:18px"></div></div>
+<div id="history"><div class="line"><input type="date" id="historyDate" aria-label="穿搭日期"><select id="historyKind"><option value="">全部紀錄</option><option>穿過</option><option>收藏</option><option>不喜歡</option></select><input id="historyText" type="search" placeholder="搜尋單品名稱"></div><p id="historyCount"></p><p>收藏會提高單品的推薦順位，不喜歡則降低。最近穿過的單品會減少出現。</p><div id="logs"></div></div></section><section hidden>
+<div class="bar"><h1>探索單品</h1><small><a href="https://huggingface.co/datasets/tomytjandra/h-and-m-fashion-caption" target="_blank" rel="noopener">H&M 歷史商品</a>（依說明分類） · <a href="https://huggingface.co/datasets/ashraq/fashion-product-images-small" target="_blank" rel="noopener">補充鞋款 FPI</a>（低解析度） · 圖片已縮放</small></div>
+<form id="browse" class="line"><input id="term" style="flex:1;min-width:145px" placeholder="試試 blue jeans 或 白色襯衫" maxlength="100"><select id="zone" aria-label="商品分類" onchange="browsePage(0)"><option value="">全部</option><option>上衣</option><option>下身</option><option>鞋子</option></select><button class="primary">搜尋</button></form>
+<p id="count" role="status"></p><div class="grid" id="goods"></div>
+<div class="bar" style="margin-top:20px"><button id="prev" onclick="browsePage(offset-12)">上一頁</button><small id="range"></small><button id="next" onclick="browsePage(offset+12)">下一頁</button></div>
+</section><section hidden><h1>穿搭筆記</h1><div class="layout"><aside>
+<form id="newNote"><label>來源名稱或網址<input style="width:100%" id="source" maxlength="500" placeholder="個人筆記"></label>
+<details id="extractBox" hidden><summary>從文章整理建議</summary>
+<textarea id="article" rows="5" maxlength="8000" placeholder="貼上可供分析的文章內容，最多 8000 字"></textarea><button type="button" onclick="extract(this)">傳送文章給 Gemini 整理</button></details>
+<label>關鍵字<input id="keywords" required maxlength="150" style="width:100%" placeholder="通勤、雨天"></label>
+<label>搭配建議<textarea id="advice" required maxlength="300" rows="4"></textarea></label>
+<button class="primary">確認並存入</button><p id="feedback" role="status"></p></form></aside>
+<label>搜尋穿搭筆記<input type="search" id="noteFilter" placeholder="例如 梅雨、上台、寬褲"></label><p id="noteCount"></p><div class="board" id="notelist"></div></div></section><section hidden><h1>一週穿搭</h1>
+<div class="board"><div class="line"><button id="back7">前七天</button><label>起始日 <input id="start7" type="date"></label><button id="next7">後七天</button><button id="today7">從今天開始</button></div>
+<p>依每天的場合和預估氣溫安排，盡量不連穿。只用衣櫃中可穿的單品，沿用今日穿搭的偏好設定。</p>
+<div class="line"><label>預報城市 <select id="forecastCity"></select></label><button id="forecast7">帶入七天預報</button></div>
+<small>只向 <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo</a> 查詢所選城市座標。使用每日均溫，保留已鎖定日期。</small><p role="status" id="forecastReport"></p>
+<label><input type="checkbox" id="demo7"> 包含示範單品</label>
+<div class="line"><button class="primary" id="make7">安排並儲存七天</button><button id="clear7">清除未鎖定安排</button></div>
+<p id="status7" role="status"></p></div><div id="weekGrid" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(325px,100%),1fr));gap:16px;margin:18px 0"></div></section></main>
+<dialog id="add"><form id="form"><div class="bar"><h2>新增衣物</h2><button type="button" onclick="$('add').close()">關閉</button></div>
+<label>衣物照片<input id="file" required type="file" accept="image/jpeg,image/png,image/webp"></label>
+<img id="tagPreview" hidden alt="單品預覽"><div class="line"><button id="localTag" class="primary" type="button">本機辨識單品</button><button id="tag" hidden type="button" onclick="tagPhoto()">送到 Gemini 辨識</button></div><div id="candidates" class="line"></div>
+<label>名稱<input id="name" required maxlength="50" placeholder="例如：淺藍襯衫"></label><label>分類<select id="slot"><option>上衣</option><option>下身</option><option>鞋子</option></select></label>
+<label>風格與適用天氣<input id="tags" maxlength="100" placeholder="簡約 韓系 正式 微涼"></label><p id="addError"></p><button class="primary">存入衣櫃</button></form></dialog>
+<div id="msg" role="status"></div>
+<dialog id="photoRoom" aria-labelledby="photoTitle" style="width:min(920px,96vw)">
+<div class="bar"><h2 id="photoTitle">真人姿勢生成</h2><button id="backPose">返回人台</button></div>
+<fieldset id="photoControls" style="border:0;padding:0;min-width:0">
+<label>選取本人或獲授權的成人全身著裝照<input id="poseFile" type="file" accept="image/jpeg,image/png,image/webp"></label>
+<div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:14px 0">
+<div><b>人物參考</b><img id="poseSource" alt="尚未載入參考照" style="width:100%;display:block;aspect-ratio:8/11;object-fit:contain;background:#f6f4ee;border-radius:14px"></div>
+<div><b>目標骨架 · 可拖曳</b><canvas id="targetRig" width="512" height="704" style="display:block;width:100%;border-radius:14px;touch-action:none;cursor:grab"></canvas></div></div>
+<small>從人台投影到平面，左右轉角限制在 55° 內。可直接移動彩色關節。上傳先前的試穿成品可參考該套穿搭。成品會重新生成，五官、手指、背景和衣物可能改變。</small>
+<div class="line"><button id="rigRestore">還原骨架</button><label>偏好<select id="poseWeight"><option value="balanced">平衡</option><option value="pose">姿勢優先</option><option value="look">外觀優先</option></select></label><label>種子<input type="number" min="0" max="2147483647" id="poseSeed" value="42"></label><button id="poseNew">換種子</button></div>
+<button class="primary" id="poseRun">本機生成 · 28 步</button>
+</fieldset>
+<p id="poseStatus" role="status"></p>
+<div id="poseDone" hidden>
+<div id="poseAdjust" hidden>
+<div class="line">
+<label><input type="checkbox" id="keepFace" checked> 正面五官</label>
+<label><input type="checkbox" id="keepPrint" checked> 衣物花紋</label>
+<label><input type="checkbox" id="keepScene" checked> 原照背景</label>
+<button id="poseCompare" aria-pressed="false">看生成原圖</button>
+</div>
+<small>切換免重跑。適用正面、單人、簡單背景。側臉、文字和被遮住的景物可能失真。下載與換裝使用目前預覽。</small></div>
+<p id="poseAdjustInfo" role="status"></p><img id="poseOutput" alt="生成的真人姿勢預覽" style="width:100%;max-height:64vh;object-fit:contain"><div class="line"><button id="poseDownload">下載 PNG</button><button class="primary" id="poseTry">接著用 CatVTON 換裝</button></div></div>
+</dialog>
+<dialog id="meshRoom" aria-labelledby="meshTitle" style="width:min(820px,96vw)">
+<div class="bar"><h2 id="meshTitle">3D 試衣間</h2><button id="closeMesh">返回試衣間</button></div>
+<div style="display:flex;flex-wrap:wrap;gap:20px;align-items:center">
+<canvas id="meshView" width="420" height="700" style="flex:1 1 260px;min-width:0;max-width:100%;max-height:67vh;object-fit:contain;touch-action:none;cursor:grab;border-radius:18px" aria-label="可左右拖動的立體試穿人台"></canvas>
+<div style="flex:1 1 240px"><b id="meshSource"></b><p id="meshLook"></p>
+<div class="line"><button id="meshFront">正面</button><button id="meshSide">側面</button><button id="meshBack">背面</button></div>
+<details style="background:#eef2eb;border-radius:14px;padding:12px;margin:10px 0"><summary>姿勢與關節</summary>
+<div class="line"><button id="poseRest">站立</button><button id="poseWalk">跨步</button><button id="poseReach">展臂</button><button id="poseFlex">彎臂</button></div>
+<label>調整部位<select id="poseSide"><option value="both">左右同步</option><option value="left">人台左側</option><option value="right">人台右側</option></select></label>
+<label>抬臂 <output id="readRaise">0°</output><input id="poseRaise" type="range" min="0" max="58" value="0"></label>
+<label>屈肘 <output id="readBend">0°</output><input id="poseBend" type="range" min="0" max="100" value="0"></label>
+<label>髖部前後擺動 <output id="readSwing">0°</output><input id="poseSwing" type="range" min="-18" max="28" value="0"></label>
+<label>屈膝 <output id="readKnee">0°</output><input id="poseKnee" type="range" min="0" max="48" value="0"></label>
+<label><input style="width:auto" type="checkbox" id="poseBones"> 顯示骨架</label>
+<small>可旋轉至側面檢視屈肘與跨步。調好後按「用此骨架生成真人照片」。</small></details>
+<button class="primary" id="openPhotoPose">用此骨架生成真人照片</button>
+<label>旋轉角度 <output id="meshDegrees"></output><input type="range" id="meshAngle" min="-180" max="180" value="0"></label>
+<div style="display:grid;grid-template-columns:1fr 1fr;gap:12px"><label>上衣布料<select id="meshFabric"><option value="cotton">棉布</option><option value="soft">柔軟薄料</option><option value="denim">硬挺丹寧</option><option value="off">關閉垂墜</option></select></label><label>下身布料<select id="meshLowerFabric"><option value="cotton">棉布</option><option value="soft">柔軟薄料</option><option value="denim">硬挺丹寧</option><option value="off">關閉垂墜</option></select></label></div>
+<small id="fallReadout" role="status"></small>
+<label>身體厚度<input type="range" id="meshDepth" min="75" max="135" value="100"></label>
+<label>衣物寬鬆度<input type="range" id="meshEase" min="0" max="18" value="5"></label>
+<label><input type="checkbox" id="meshBare"> 只看人台</label>
+<p><small>左右拖動人台可旋轉。正面使用單品照片，側背以每一列的衣物顏色漸變近似。厚度、版型和肢體比例為推估，無法判斷實際尺寸。</small></p>
+<div class="line"><button id="meshSave" class="primary">下載預覽 PNG</button><button id="meshObj">匯出 OBJ 幾何</button><button id="meshReset">重設</button></div>
+</div></div></dialog>
+<dialog id="studio" aria-labelledby="studioTitle">
+<div class="bar"><h2 id="studioTitle">虛擬試衣間</h2><button onclick="$('studio').close()">關閉 ×</button></div>
+<div class="room">
+<div class="paper"><canvas id="stage" width="800" height="1440" aria-label="正面人台穿搭預覽"></canvas>
+<img id="realImage" hidden alt="AI 模特兒試穿示意" style="width:100%;max-height:66vh;object-fit:contain;border-radius:12px"></div>
+<div>
+<div class="line" id="layers"></div>
+<div class="info"><img id="piece" alt="去背結果"><div><b id="pieceName"></b><br><small id="cutStatus" role="status"></small></div></div>
+<div class="line"><button id="deep" class="primary">整套深度去背</button><button id="switchCut">背景色去背</button></div>
+<small role="status" id="cutReport"></small>
+<label id="simpleCut">去背強度 <output id="strength"></output><input type="range" id="cut" min="0" max="100"></label>
+<label>寬度<input type="range" id="sx" min="50" max="160"></label>
+<label>長度<input type="range" id="sy" min="45" max="155"></label>
+<div class="line"><button onclick="shiftLayer(-4,0)" aria-label="左移">←</button><button onclick="shiftLayer(0,-4)" aria-label="上移">↑</button><button onclick="shiftLayer(0,4)" aria-label="下移">↓</button><button onclick="shiftLayer(4,0)" aria-label="右移">→</button><button onclick="resetLayer()">重設單品</button></div>
+<button type="button" id="openMesh" class="primary">旋轉查看 3D 試穿</button>
+<details id="personalPanel"><summary>照片建模 · 正面與側面</summary>
+<p>選擇本人或獲授權的成人正面全身著裝照，頭腳入鏡。請穿分開的上衣與下身，雙臂稍微離開身體。</p>
+<input type="file" id="personFile" accept="image/jpeg,image/png,image/webp" aria-label="正面全身著裝照">
+<label>側面全身照（選用）<input type="file" id="sideFile" accept="image/jpeg,image/png,image/webp" disabled></label>
+<small>先選正面，再選同一人、同套合身衣物的 90° 側面照。保持站直，手臂稍微向前，露出腰線。</small>
+<button type="button" id="dropSide" hidden>移除側面估計</button>
+<p id="personReport" role="status"></p>
+<div class="line"><button id="storePerson">記住輪廓</button><button id="clearPerson">移除輪廓</button></div>
+<small>只在本機分析。儲存時僅在此瀏覽器留下著裝輪廓，不存原照。側面只儲存比例。著裝輪廓會受衣物影響，不能推算實際尺寸。</small>
+</details><label><input type="checkbox" disabled id="usePerson"> 套用我的輪廓</label>
+<label>人台輪廓<select id="shape"><option value="1">標準</option><option value="0.87">窄身</option><option value="1.16">寬身</option><option value="0">隱藏人台</option></select></label>
+<label><input id="tuck" type="checkbox"> 下身蓋住上衣下襬</label>
+<label id="pairLabel"><input id="pair" type="checkbox"> 單鞋鏡射成雙</label>
+<div class="line"><button class="primary" id="saveLook">下載整套 PNG</button><button id="savePiece">下載單品 PNG</button></div>
+<small>人台可拖曳單品。深度去背在本機執行。</small>
+<hr><button class="primary" id="openGPU">本機 GPU 寫實換裝</button>
+<div id="realBox"><hr>
+<div class="line"><button class="primary" id="localFit">本機試穿 · 免費</button><button id="generateFit">寫實生成 · 付費 API</button><button id="compareFit" hidden>看人台</button><button id="downloadFit" hidden>下載寫實圖</button></div>
+<small>本機使用 U²-Net 去背與 2D 人台，不上傳圖片。寫實生成需有圖片額度。<a href="https://aistudio.google.com/rate-limit" target="_blank" rel="noopener">查看專案額度 ↗</a></small>
+<p role="status" id="fitReport"></p>
+<small>Gemini 會依單品、體型和紮衣設定生成虛構成人模特兒。可能收費，細節、尺寸和版型僅供參考。</small></div>
+</div></div></dialog>
+<dialog id="gpuRoom" aria-labelledby="gpuTitle">
+<div class="bar"><h2 id="gpuTitle">本機換裝 · CatVTON</h2><button onclick="$('gpuRoom').close()">關閉 ×</button></div>
+<div class="gpuGrid"><div><canvas width="768" height="1024" id="gpuView" aria-label="在照片衣物位置塗選"></canvas>
+<small>綠色範圍會重新生成。沿衣服邊緣多留一點空間，避開臉、頭髮和手。</small></div>
+<div><fieldset id="gpuTools" style="border:0;padding:0;min-width:0">
+<label>1　選取本人或已獲授權的成人正面著裝照<input type="file" id="gpuFile" accept="image/jpeg,image/png,image/webp"></label>
+<small>照片僅在本機處理。請選人物居中、衣物完整可見的照片。</small>
+<label>2　選擇替換單品<select id="gpuSlot"></select></label>
+<div class="line"><img id="gpuRef" alt="選中衣物"><span id="gpuName"></span></div>
+<label><input id="extendPants" type="checkbox" checked> 換長褲時自動補選露出的小腿（含連續換裝）</label>
+<div class="line"><button id="autoMask" class="primary">3　自動選取衣物</button><button id="undoMask" disabled>復原塗選</button></div>
+<small>本機辨識單人照的上衣、褲子或裙子。確認綠色區域後再生成。</small>
+<label>筆刷大小<input type="range" min="10" max="180" value="76" id="gpuBrush"></label>
+<div class="line"><button id="gpuErase">改用橡皮擦</button><button id="gpuClear">清空塗選</button></div>
+<label><input id="detailPass" type="checkbox" checked> 保留遮罩外原圖，增強衣物紋理</label>
+<label>布紋細節<select id="weave"><option value="gentle">柔和</option><option value="balanced" selected>自然</option><option value="strong">清晰</option></select></label>
+<small>啟用細節增強時，在衣物內側柔化接縫，保留遮罩外的原圖。高解析單品會優先使用較大的參考圖。</small>
+<label>生成模式<select id="gpuQuality"><option value="eco">省顯存 · 384 × 512</option><option value="detail">細節 · 480 × 640</option><option value="hd">高清 · 576 × 768</option><option value="full" selected>高解析 · 768 × 1024</option></select></label>
+<div class="line"><button id="gpuRun">本機生成一件</button><button class="primary" id="gpuBoth">一鍵換上下身</button></div>
+<button id="batchFits" hidden>批次試穿並存入相簿 · 最多 3 套</button><small id="bothHint">整套模式會自動選取下身再換上衣，不使用手動畫筆。鞋子沿用照片。</small>
+<div id="pairProgress" hidden><progress id="pairSteps" max="4" value="0" style="width:100%;accent-color:#214a37"></progress><small id="pairStats"></small></div>
+<details id="detailLog"><summary>最近的本機細節檢查</summary><small id="detailHistory" style="white-space:pre-line"></small></details>
+<div id="gpuActions" hidden>
+<label>對照圖<select id="compareSource"><option value="base">原始照片</option><option id="rawChoice" value="raw" hidden>本步驟細節處理前</option><option id="lowerChoice" value="lower" hidden>只換下身</option></select></label>
+<label>左側對照 · 右側結果<input id="splitView" type="range" min="0" max="100" value="0"></label>
+<div class="line"><button id="gpuCompare">查看對照</button><button id="gpuContinue">用結果接著換</button><button id="gpuSave">下載結果</button><button hidden id="saveLower">下載下身步驟</button></div>
+<button id="verifyShape">本機核對裙褲</button><p id="shapeReport" role="status"></p><button id="keepFit">存入本機相簿</button><span id="keepNote" role="status"></span><button id="fitScore" hidden>Gemini 評分試穿成品</button><small>先存入相簿再評分，分數會隨成品保留。</small>
+<p id="scoreText" role="status" style="white-space:pre-line"></p>
+</div>
+</fieldset><p role="status" id="gpuStatus">請先載入著裝照。</p>
+<small>僅限非商業用途。AI 可能改變紋理或輪廓，不代表實際尺寸。</small>
+</div></div></dialog>
+<script>
+const $=id=>document.getElementById(id),esc=s=>String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;')
+let s,locks={},data,index=0,timer,seq=0
+const item=id=>s.items.find(i=>i.id===id)||data?.products?.find(i=>i.id===id)
+function toast(t){$('msg').textContent=t;clearTimeout(timer);timer=setTimeout(()=>$('msg').textContent='',3400)}
+window.onunhandledrejection=e=>toast(e.reason.message||'請重新啟動本機服務')
+async function api(op,v={}){const r=await fetch('/api',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({op,...v})});if(!r.ok)throw Error('操作失敗，請檢查資料或連線');return r.json()}
+function photo(i){return '<div role="img" aria-label="'+esc(i.name)+'" class="photo" style="background-image:url('+(i.photo||'/items.png')+');'+(i.photo?'':'background-size:300%;background-position:'+i.id%3*50+'% '+Math.floor(i.id/3)*50+'%')+'"></div>'}
+function page(n){document.querySelectorAll('section').forEach((el,j)=>el.hidden=n!==j);document.querySelectorAll('nav button').forEach((b,j)=>b.classList.toggle('on',j===n));if(n===1)wardrobe();if(n===2)journal();if(n===3)browsePage(0);if(n===4)showNotes();if(n===5)renderWeek();window.scrollTo(0,0)}
+function openAdd(){$('form').reset();resetSuggestions();$('addError').textContent='';$('add').showModal()}
+async function jpeg(src,i){
+ const img=new Image();img.src=src;await img.decode()
+ const canvas=document.createElement('canvas'),w=img.width/(i?3:1),h=img.height/(i?3:1),scale=Math.min(1,800/Math.max(w,h))
+ canvas.width=w*scale;canvas.height=h*scale;const ctx=canvas.getContext('2d');ctx.fillStyle='white';ctx.fillRect(0,0,canvas.width,canvas.height)
+ ctx.drawImage(img,i?i.id%3*w:0,i?Math.floor(i.id/3)*h:0,w,h,0,0,canvas.width,canvas.height);return canvas.toDataURL('image/jpeg',.83)
+}
+$('form').onsubmit=async e=>{e.preventDefault();const url=URL.createObjectURL($('file').files[0]);try{s=await api('add',{name:$('name').value,slot:$('slot').value,tags:$('tags').value,photo:await jpeg(url)});$('add').close();$('filter').value='全部';clearSearch();page(1);plan()}catch{$('addError').textContent='請選擇可讀的圖片並填寫名稱'}finally{URL.revokeObjectURL(url)}}
+let ranking=null,requestId=0
+function clearSearch(){requestId++;ranking=null;$('query').value='';$('searchStatus').textContent='';wardrobe()}
+$('find').onsubmit=e=>{e.preventDefault();searchItems()}
+async function searchItems(ref){
+  const ticket=++requestId
+  $('searchStatus').textContent='搜尋中，首次載入模型可能需要幾分鐘…'
+  try{
+    let r=await api('search',{ref,text:$('query').value})
+    if(ticket!==requestId)return
+    ranking=new Map(r.ids.map((id,n)=>[id,n]))
+    $('searchStatus').textContent=(ref?'類似「'+item(ref).name+'」 · ':'')+r.mode+' · '+r.ids.length+' 件'
+    wardrobe()
+  }catch{if(ticket===requestId)$('searchStatus').textContent='搜尋失敗，請確認輸入及模型設定。'}
+}
+function wardrobe(){
+ showInsights()
+ $('rack').innerHTML=['個人衣物','示範單品'].map((title,n)=>{
+ let a=s.items.filter(i=>!i.catalog&&!!i.photo===!n&&($('filter').value==='全部'||i.slot===$('filter').value))
+ if(ranking)a=a.filter(i=>ranking.has(i.id)).sort((i,j)=>ranking.get(i.id)-ranking.get(j.id))
+ return '<h2>'+title+' · '+a.length+'</h2><div class="grid">'+a.map(i=>`<div class="tile">${photo(i)}<b>${esc(i.name)}</b><small>${esc(i.tags)}</small><div><button onclick="searchItems('${i.id}')">找相似</button><button onclick="fitting(['${i.id}'])">去背預覽</button>${i.wash?'':`<button onclick="pin('${i.id}')">用這件搭</button>`}<button onclick="modify('wash','${i.id}')">${i.wash?'洗好了':'送洗'}</button>${n?'':`<button onclick="modify('delete','${i.id}')">刪除</button>`}</div></div>`).join('')+'</div>'+(a.length?'':'<p>這裡還沒有衣物。</p>')+'<br>'}).join('')
+}
+async function modify(op,id){if(op==='delete'&&!confirm('刪除這件衣物與照片？'))return;let i=item(id);s=await api(op,{id});if(locks[i.slot]===id)delete locks[i.slot];wardrobe();plan()}
+let offset=0,browseId=0
+$('browse').onsubmit=e=>{e.preventDefault();browsePage(0)}
+async function browsePage(start){
+ const id=++browseId
+ $('count').textContent='正在讀取商品…';$('goods').innerHTML='';$('range').textContent=''
+ $('next').disabled=$('prev').disabled=true
+ try{
+ const r=await api('catalog',{text:$('term').value,slot:$('zone').value,offset:start})
+ if(id!==browseId)return
+ offset=start
+ $('count').textContent=r.total?('已建立 '+r.total+' 件商品索引 · '+r.mode+' · '+r.count+' 件結果'):'尚未匯入商品。請在 Closet 資料夾雙擊 import_hm.bat，完成後按搜尋。'
+ $('goods').innerHTML=r.items.map(i=>`<div class="tile">${photo(i)}<b>${esc(i.name)}</b><small>${esc(i.tags)}</small><div><button onclick="trial('${i.id}')">用這件搭</button></div></div>`).join('')
+ $('prev').disabled=!start;$('next').disabled=start+r.items.length>=r.count
+ $('range').textContent=r.count?(start+1)+' – '+(start+r.items.length)+' / '+r.count:''
+ }catch{$('count').textContent='商品庫讀取失敗，請檢查匯入結果。'}
+}
+async function trial(id){
+ s=await api('trial',{id});pin(id)
+}
+function pin(id){let i=item(id);locks[i.slot]=id;if(!i.photo)$('demo').checked=true;page(0);plan()}
+function toggle(id){let i=item(id);if(locks[i.slot]===id)delete locks[i.slot];else locks[i.slot]=id;draw()}
+function pinned(){$('pinned').innerHTML=Object.values(locks).map(id=>`<button onclick="delete locks[item('${id}').slot];plan()">${esc(item(id).name)} ×</button>`).join(' ')}
+async function saveMemory(){s=await api('memory',{value:$('memory').value});toast('已儲存偏好');plan()}
+function showProfile(){
+ $('profile').textContent=s.preferences?.join('\n')||'還沒有明顯偏好，試著收藏一套搭配。'
+}
+$('learn').checked=localStorage.getItem('wearlyLearn')!=='off'
+$('learn').onchange=()=>{localStorage.setItem('wearlyLearn',$('learn').checked?'on':'off');plan()}
+async function plan(critic=false){
+ showProfile()
+ critic=critic===true
+ if(critic&&!confirm('將重新挑選最多 '+$('lookCount').value+' 套，把最多 '+(3*$('lookCount').value)+' 張單品縮圖、名稱、偏好分數、需求、長期偏好與氣溫送給 Gemini 評選。可能產生 API 費用。繼續嗎？'))return
+ let ticket=++seq;pinned();$('results').textContent='正在從衣櫃挑選單品…'
+ if(critic)$('results').textContent='正在比較配色、場合和氣溫…'
+ try{let r=await api('plan',{count:Number($('lookCount').value),learn:$('learn').checked,q:$('q').value,temp:Number($('temp').value),demo:$('demo').checked,visual:$('visual').checked,cloud:$('cloud').checked,explore:$('explore').checked,critic,locks});if(ticket!==seq)return;if(r.error){$('results').textContent=r.error;return}data=r;index=0;draw();$('modelInfo').textContent=!r.modelInfo?'相似偏好與模型已關閉':('可用回饋 '+r.modelInfo.count+' 筆 · '+(r.modelInfo.active?'已套用本機邏輯迴歸模型':'先使用特徵偏好，累積正負兩類回饋後啟用模型'))}catch{if(ticket===seq)$('results').textContent='無法連線，請確認本機服務正在執行。'}
+}
+async function checkService(button,op){
+ if(op==='checkGemini'&&!confirm('送出一次簡短的 Gemini 測試請求，可能產生 API 費用。只傳測試文字。'))return
+ button.disabled=true;$(op).textContent='測試中…'
+ try{$(op).textContent=(await api(op)).status}
+ catch{$(op).textContent='測試端點未回應。請關閉所有 Wearly 終端機，只開一次 start.bat，再按 Ctrl + F5。'}
+ finally{button.disabled=false}
+}
+async function showNotes(){
+ $('extractBox').hidden=!s.ai
+ let {rows}=await api('listNotes')
+ const filter=()=>{
+ const keyword=$('noteFilter').value.trim().toLowerCase()
+ const filtered=rows.filter(n=>[...n.keys,n.tip,n.source].join(' ').toLowerCase().includes(keyword))
+ $('noteCount').textContent='顯示 '+filtered.length+' / '+rows.length+' 則'
+ $('notelist').innerHTML=filtered.map(n=>`<div class="tip"><b>${esc(n.keys.join(' · '))}</b><p>${esc(n.tip)}</p><small>${noteSource(n.source)}</small></div>`).join('')
+ }
+ $('noteFilter').oninput=filter
+ filter()
+}
+async function extract(b){
+ if(!$('article').value.trim())return toast('請先貼上文章')
+ b.disabled=true;$('feedback').textContent='整理中…'
+ try{let r=await api('extractNote',{body:$('article').value})
+ $('advice').value=r.tip;$('keywords').value=r.keys.join('、');$('feedback').textContent='請檢查建議和關鍵字後再存入。'}
+ catch{$('feedback').textContent='整理失敗，可手動輸入筆記。'}finally{b.disabled=false}
+}
+$('newNote').onsubmit=async e=>{
+ e.preventDefault()
+ await api('saveNote',{keys:$('keywords').value,tip:$('advice').value,source:$('source').value})
+ e.target.reset();$('feedback').textContent='已存入，下一次搭配時會檢索。';showNotes()
+}
+function noteSource(src){
+ try{let url=new URL(src);if(url.protocol==='https:')return '<a target="_blank" rel="noopener noreferrer" href="'+esc(url.href)+'">'+esc(url.hostname)+'</a>'}catch{}
+ return esc(src)
+}
+function draw(){
+ pinned();let l=data.looks[index]
+ $('results').innerHTML=`<div class="bar"><div class="line">${data.looks.map((x,n)=>`<button class="${index===n?'on':''}" onclick="index=${n};draw()">搭配 ${n+1}${x.scores?' · '+x.total+' 分':''}</button>`).join('')}</div><small>${esc(data.mode)}</small></div>
+ ${l.scores?`<div class="tip"><b>配色 ${l.scores[0]}/40　場合 ${l.scores[1]}/35　氣溫 ${l.scores[2]}/25</b><p>${esc(l.tip)}</p><small>Gemini 主觀評分，僅供穿搭參考</small></div>`:''}
+ <div class="trio">${l.ids.map(id=>{let i=item(id);return `<div class="tile">${photo(i)}<b>${esc(i.name)}</b><small>${i.catalog?'商品試搭':i.photo?'我的衣物':'示範'} · ${i.slot}</small><div><button onclick="toggle('${id}')" class="${locks[i.slot]===id?'on':''}">${locks[i.slot]===id?'解鎖':'鎖定'}</button><button onclick="swap('${id}')">換一件</button></div></div>`}).join('')}</div>
+ <p>${esc(l.why)}</p>${data.notes.map(n=>`<div class="tip">${esc(n.tip)}<br><small>${noteSource(n.source)}</small></div>`).join('')}
+ <div class="line"><button class="primary" onclick="fitting(data.looks[index].ids)">虛擬試穿</button>${['穿過','收藏','不喜歡'].map((k,n)=>`<button onclick="record('${k}')">${n?k:'今天穿這套'}</button>`).join('')}${s.ai?'<button onclick="review()">AI 看圖評搭</button>':''}</div><p id="review"></p>`
+}
+function swap(id){
+ let i=item(id);if(locks[i.slot])return toast('請先解鎖這件單品')
+ let pool=$('explore').checked?data.products.filter(x=>x.slot===i.slot):s.items.filter(x=>!x.catalog&&x.slot===i.slot&&!x.wash&&(x.photo||$('demo').checked))
+ if($('explore').checked&&pool.length<2)return toast('其他候選使用相同單品，請到探索單品挑選')
+ if(pool.length<(i.catalog?1:2))return toast('目前沒有其他可換的單品')
+ let l=data.looks[index];l.ids[l.ids.indexOf(id)]=pool[(pool.findIndex(x=>x.id===id)+1)%pool.length].id;l.why='已手動更換單品，請確認是否符合你的需求。';delete l.scores;delete l.total;delete l.tip;data.mode='手動調整';draw()
+}
+async function review(){
+ if(!confirm('將這三張衣物照與本次需求傳送至 Gemini 進行評搭？'))return
+ let el=$('review');el.textContent='分析照片中…'
+ try{let photos=await Promise.all(data.looks[index].ids.map(id=>item(id).photo||jpeg('/items.png',item(id))));el.textContent=(await api('review',{photos,q:$('q').value})).review}catch{el.textContent='本次評搭失敗，請確認 API 設定。'}
+}
+async function record(kind){if(kind==='穿過'&&data.looks[index].ids.some(k=>item(k).catalog))return toast('試搭商品可收藏，無法登記為已穿。');s=await api('log',{kind,ids:data.looks[index].ids});showProfile();toast('已記錄至穿搭日誌');if(kind==='不喜歡')plan()}
+function journal(){
+ if(!$('gallery').hidden){loadFits();return}
+ const rows=s.logs.filter(l=>(!$('historyKind').value||$('historyKind').value===l.kind)&&(!$('historyDate').value||$('historyDate').value===l.day)&&l.names.join(' ').toLowerCase().includes($('historyText').value.trim().toLowerCase()))
+ $('historyCount').textContent=rows.length+' 筆 · 穿過 '+rows.filter(l=>l.kind==='穿過').length+' 次'
+ $('logs').innerHTML=rows.map(l=>`<div class="board" style="margin-bottom:14px"><small>${l.day} · ${l.kind}</small><p>${l.names.map(esc).join(' ＋ ')}</p><div class="line">${l.ids.map(id=>item(id)?'<div style="width:90px">'+photo(item(id))+'</div>':'').join('')}</div></div>`).join('')||'目前沒有符合的穿搭紀錄。'}
+async function weather(){
+ let [lat,lon]=$('city').value.split(',');$('weather').textContent='查詢中…'
+ try{let r=await fetch('https://api.open-meteo.com/v1/forecast?latitude='+lat+'&longitude='+lon+'&current=temperature_2m',{signal:AbortSignal.timeout(7000)});$('temp').value=Math.round((await r.json()).current.temperature_2m);$('weather').innerHTML='目前氣溫 · <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo</a>';plan()}catch{$('weather').textContent='無法取得氣溫，請手動設定'}
+}
+$('city').onchange=$('temp').oninput=()=>$('weather').textContent='手動設定'
+$('chips').innerHTML=['上課','面試','約會','運動','韓系','日系'].map(k=>`<button onclick="$('q').value='${k}';plan()">${k}</button>`).join('')
+async function tagPhoto(){
+ let file=$('file').files[0];if(!file)return $('addError').textContent='請先選一張衣物照片。'
+ if(!confirm('把一張單品縮圖送到 Gemini 辨識？可能產生 API 費用。'))return
+ let url=URL.createObjectURL(file);$('localTag').disabled=$('tag').disabled=true;$('addError').textContent='辨識中…'
+ try{let r=await api('tag',{photo:await jpeg(url)});if(file!==$('file').files[0])return
+ for(let k of ['name','tags','slot'])$(k).value=r[k];$('addError').textContent='請確認標註結果再存入。'}
+ catch{$('addError').textContent='無法辨識，請手動填寫。'}finally{URL.revokeObjectURL(url);$('localTag').disabled=$('tag').disabled=false}
+}
+fetch('/state').then(r=>r.json()).then(v=>{s=v;$('critic').hidden=$('checkKey').hidden=$('tag').hidden=$('cloudLabel').hidden=!v.ai;$('checkGemini').textContent=v.ai?'Gemini 已設定，尚未測試':'未設定 GEMINI_API_KEY';$('memory').value=v.memory;plan()})
+// Remove only edge-connected pixels near the median border colour.
+function segment(p,w,h,t){
+ const n=w*h, edges=[], seen=new Uint8Array(n), queue=new Int32Array(n)
+ for(let x=0;x<w;x++)edges.push(x,n-w+x)
+ for(let y=1;y<h-1;y++)edges.push(y*w,y*w+w-1)
+ const bg=[0,1,2].map(k=>edges.map(i=>p[4*i+k]).sort((a,b)=>a-b)[edges.length>>1])
+ const distance=i=>Math.max(Math.abs(p[4*i]-bg[0]),Math.abs(p[4*i+1]-bg[1]),Math.abs(p[4*i+2]-bg[2]))
+ const spread=edges.map(distance).sort((a,b)=>a-b)[Math.floor(edges.length*.75)]
+ let end=0
+ function visit(i){
+  if(seen[i])return
+  seen[i]=1
+  if(distance(i)<=t)queue[end++]=i
+ }
+ if(t)edges.forEach(visit)
+ for(let j=0;j<end;j++){
+  const i=queue[j]
+  if(i%w)visit(i-1)
+  if(i%w<w-1)visit(i+1)
+  if(i>=w)visit(i-w)
+  if(i<n-w)visit(i+w)
+  p[4*i+3]=0
+ }
+ // Bounds ignore isolated specks outside the garment.
+ let left=w,right=-1,top=h,bottom=-1,cols=new Uint32Array(w)
+ for(let y=0;y<h;y++){
+  let count=0
+  for(let x=0;x<w;x++)if(p[(y*w+x)*4+3]){count++;cols[x]++}
+  if(count>=Math.max(1,w*.018)){top=Math.min(y,top);bottom=y}
+ }
+ for(let x=0;x<w;x++)if(cols[x]>=Math.max(1,h*.018)){left=Math.min(left,x);right=x}
+ if(right<left||bottom<top||end>n*.99)return null
+ return {left,top,width:right-left+1,height:bottom-top+1,ratio:end/n,spread}
+}
+
+let garments=[],active=0,dragFit=null,fitToken=0
+const stage=$('stage'),ctxFit=stage.getContext('2d')
+function canvasFit(w,h){
+ const c=document.createElement('canvas');c.width=w;c.height=h;return c
+}
+function recut(g){
+ const {src}=g,w=src.width,h=src.height,c=src.getContext('2d'),a=c.getImageData(0,0,w,h)
+ const b=segment(a.data,w,h,g.cut)
+ g.removed=b?b.ratio:1
+ g.warning=!g.cut?'原圖模式':!b?'去背過多，保留原圖':b.ratio>.89?'可能去除過多，請降低強度':b.ratio<.08||b.spread>35?'請檢查背景與邊界':'已在本機去背'
+ if(!b||!g.cut){g.pic=src;return}
+ g.pic=canvasFit(b.width,b.height)
+ g.pic.getContext('2d').putImageData(a,-b.left,-b.top)
+}
+function defaults(g){
+ g.useDeep=false
+ Object.assign(g,{x:0,y:0,sx:100,sy:100,cut:/白色|白鞋|white|象牙白|純白/i.test(g.i.name+g.i.tags)?9:27})
+ recut(g)
+ while(g.removed>.89&&g.cut>2){g.cut=Math.floor(g.cut*.65);recut(g)}
+}
+async function prepareGarment(id){
+ const i=item(id),img=new Image()
+ img.src=i.photo||await jpeg('/items.png',i)
+ await img.decode()
+ const src=canvasFit(img.naturalWidth,img.naturalHeight)
+ src.getContext('2d').drawImage(img,0,0)
+ const g={i,src};defaults(g);return g
+}
+async function fitting(ids){
+ const token=++fitToken
+ try{
+  const next=await Promise.all(ids.map(prepareGarment))
+  if(token!==fitToken)return
+  garments=next;dragFit=null
+  $('tuck').checked=false
+  const shoe=next.find(g=>g.i.slot==='鞋子')
+  $('pair').checked=!!shoe&&(shoe.i.id.startsWith('fpi')||shoe.pic.width>shoe.pic.height*1.55)
+  $('pairLabel').hidden=!shoe
+  $('layers').replaceChildren(...next.map((g,j)=>{
+   const btn=document.createElement('button');btn.textContent=g.i.slot;btn.onclick=()=>editLayer(j);return btn
+  }))
+  $('cutReport').textContent='';$('fitReport').textContent=''
+  $('realImage').removeAttribute('src');$('realImage').hidden=true;stage.hidden=false
+  $('downloadFit').hidden=$('compareFit').hidden=true
+  $('realBox').hidden=next.length!==3
+  $('openGPU').hidden=!next.some(g=>g.i.slot!=='鞋子')
+  $('generateFit').disabled=!s.ai||generating
+  if(!s.ai)$('fitReport').textContent='請先設定 Gemini 金鑰。'
+  $('deep').textContent=next.length===3?'整套深度去背':'單品深度去背'
+  $('deep').disabled=false
+  editLayer(0);$('studio').showModal()
+ }catch{toast('無法讀取單品圖片，請重新選擇搭配。')}
+}
+function editLayer(j){
+ active=j
+ const g=garments[j]
+ Array.from($('layers').children).forEach((b,n)=>b.classList.toggle('on',n===j))
+ $('pieceName').textContent=g.i.name
+ for(const key of ['sx','sy','cut'])$(key).value=g[key]
+ $('piece').src=g.pic.toDataURL()
+ $('strength').value=g.cut||'關閉'
+ $('cutStatus').textContent=g.useDeep?'U²-Net · 本機深度去背':g.warning
+ $('simpleCut').hidden=!!g.useDeep
+ $('switchCut').hidden=!g.deep
+ $('switchCut').textContent=g.useDeep?'背景色去背':'套用深度去背'
+ paintFit()
+}
+function resetLayer(){defaults(garments[active]);editLayer(active)}
+function shiftLayer(dx,dy){
+ const g=garments[active]
+ g.x=Math.max(-120,Math.min(120,g.x+dx));g.y=Math.max(-160,Math.min(160,g.y+dy))
+ paintFit()
+}
+function mannequin(c){
+ const grad=c.createLinearGradient(-95,0,95,0)
+ grad.addColorStop(0,'#b9aa96');grad.addColorStop(.42,'#ede4d5');grad.addColorStop(1,'#c8bca9')
+ c.fillStyle=grad;c.strokeStyle='#aa9d8870';c.lineWidth=.9
+ const form=d=>{const p=new Path2D(d);c.fill(p);c.stroke(p)}
+ for(const side of [-1,1]){
+  c.save();c.scale(side,1)
+  form('M0 296 L54 290 Q70 316 60 376 L49 469 C57 511 50 540 44 571 L40 629 Q41 637 56 653 Q62 663 50 666 L26 666 Q16 663 20 642 L21 625 L16 547 Q12 519 17 473 L8 405 L0 345 Z')
+  form('M55 126 Q79 121 85 160 L99 246 Q103 264 107 291 L118 354 Q127 374 119 396 Q114 405 110 391 L106 375 Q100 389 98 384 L101 353 L77 266 L57 187 Z')
+  c.restore()
+ }
+ form('M-16 85 L-17 106 Q-21 113 -59 124 Q-78 130 -66 175 L-48 246 Q-47 268 -59 296 Q-66 327 -43 340 L0 355 L43 340 Q66 327 59 296 Q47 268 48 246 L66 175 Q78 130 59 124 Q21 113 17 106 L16 85 Z')
+ form('M0 21 C-34 21 -38 50 -29 76 Q-21 100 0 104 Q21 100 29 76 C38 50 34 21 0 21Z')
+}
+function paintFit(){
+ const c=ctxFit,profile=activePerson(),shape=profile?1:+$('shape').value
+ c.setTransform(2,0,0,2,0,0)
+ c.fillStyle='#f4f2ec';c.fillRect(0,0,400,720)
+ c.fillStyle='#dbd7cb';c.beginPath();c.ellipse(200,668,113,8,0,0,Math.PI*2);c.fill()
+ c.save();c.translate(200,0);c.scale(shape||1,1)
+ if(profile)drawPerson(c,profile);else if(shape)mannequin(c)
+ const order=$('tuck').checked?['上衣','下身','鞋子']:['下身','上衣','鞋子']
+ for(const slot of order){
+  const g=garments.find(x=>x.i.slot===slot)
+  if(!g)continue
+  const im=g.pic,r=im.width/im.height
+  let w,h,y
+  if(slot==='上衣'){h=198;w=Math.min(254,Math.max(196,h*r));y=109}
+  if(slot==='下身'){
+   w=143;h=/短褲|shorts/i.test(g.i.name+g.i.tags)?136:/裙/.test(g.i.name)?Math.min(350,Math.max(138,w/r)):357;y=271
+  }
+  if(slot==='鞋子'){w=$('pair').checked?78:143;h=Math.min(80,Math.max(38,w/r));y=666-h}
+  let offset=0
+  if(profile&&slot!=='鞋子'){
+   const box=personBox(profile,slot,w,h)
+   offset=box.x;w=box.w;h=box.h;y=box.y
+  }
+  w*=g.sx/100;h*=g.sy/100
+  c.save();c.translate(offset+g.x,y+g.y)
+  c.shadowColor='#3a302025';c.shadowBlur=5;c.shadowOffsetY=3
+  if(slot==='鞋子'&&$('pair').checked){
+   c.drawImage(im,-38-w/2,0,w,h);c.scale(-1,1);c.drawImage(im,-38-w/2,0,w,h)
+  }else c.drawImage(im,-w/2,0,w,h)
+  c.restore()
+ }
+ c.restore()
+ c.fillStyle='#526456';c.textAlign='center';c.font='italic 16px Georgia';c.fillText('Wearly',200,700)
+}
+for(const key of ['sx','sy','cut']){
+ $(key).oninput=()=>{
+  const g=garments[active];g[key]=+$(key).value
+  if(key==='cut'){recut(g);editLayer(active)}else paintFit()
+ }
+}
+for(const key of ['shape','pair','tuck'])$(key).onchange=paintFit
+stage.onpointerdown=e=>{stage.setPointerCapture(e.pointerId);dragFit=[e.clientX,e.clientY]}
+stage.onpointermove=e=>{
+ if(!dragFit||!stage.hasPointerCapture(e.pointerId))return
+ const scale=720/stage.clientHeight
+ shiftLayer((e.clientX-dragFit[0])*scale/(activePerson()?1:(+$('shape').value||1)),(e.clientY-dragFit[1])*scale)
+ dragFit=[e.clientX,e.clientY]
+}
+stage.onlostpointercapture=()=>dragFit=null
+function saveFit(c,name){const link=document.createElement('a');link.href=c.toDataURL('image/png');link.download=name+'.png';link.click()}
+$('saveLook').onclick=()=>saveFit(stage,'Wearly-look')
+$('savePiece').onclick=()=>saveFit(garments[active].pic,'Wearly-'+garments[active].i.slot)
+let generating=false
+function showReal(on){
+ stage.hidden=on;$('realImage').hidden=!on
+ $('compareFit').textContent=on?'看人台':'看上次寫實圖'
+}
+function localCloth(im,person,mask){
+ if(!$('detailPass').checked)return fitJPEG(im)
+ const budget=2450000-person.length-mask.length
+ for(const size of [1024,800,640,480]){
+  const data=fitJPEG(im,size,size>=800 ? .96 : .90)
+  if(data.length<budget)return data
+ }
+ return fitJPEG(im,384,.8)
+}
+function fitJPEG(im,limit=640,quality=.9){
+ const k=Math.min(1,limit/Math.max(im.width,im.height)),c=canvasFit(Math.max(1,Math.round(im.width*k)),Math.max(1,Math.round(im.height*k)))
+ const x=c.getContext('2d');x.fillStyle='#f5f5f3';x.fillRect(0,0,c.width,c.height);x.drawImage(im,0,0,c.width,c.height)
+ return c.toDataURL('image/jpeg',quality)
+}
+$('switchCut').onclick=()=>{
+ const g=garments[active]
+ g.useDeep=!g.useDeep
+ if(g.useDeep)g.pic=g.deep;else recut(g)
+ showReal(false);editLayer(active)
+}
+$('localFit').onclick=async()=>{
+ showReal(false)
+ $('fitReport').textContent='已切回本機人台，未呼叫 Gemini。'
+ await $('deep').onclick()
+ stage.scrollIntoView({block:'nearest'})
+}
+$('deep').onclick=async()=>{
+ if($('deep').disabled)return
+ const list=garments,token=fitToken
+ $('deep').disabled=true;showReal(false)
+ const failed=[]
+ try{
+  for(const [j,g] of list.entries()){
+   if(token!==fitToken)return
+   $('cutReport').textContent='本機處理中 '+(j+1)+' / '+list.length
+   try{
+    if(!g.deep){
+     const r=await api('deepCut',{photo:fitJPEG(g.src)})
+     if(r.error)throw Error(r.error)
+     const im=new Image();im.src=r.image;await im.decode()
+     const c=canvasFit(im.naturalWidth,im.naturalHeight);c.getContext('2d').drawImage(im,0,0);g.deep=c
+    }
+    if(token!==fitToken)return
+    g.pic=g.deep;g.useDeep=true;editLayer(active)
+   }catch(e){failed.push(g.i.slot+' · '+e.message)}
+  }
+  if(token===fitToken)$('cutReport').textContent=failed.length?failed.join(' / '):'本機已完成 '+list.length+' 件，可逐件切換比較。'
+ }finally{if(token===fitToken)$('deep').disabled=false}
+}
+$('generateFit').onclick=async()=>{
+ if(generating||garments.length!==3||!s.ai)return
+ const names=garments.map(g=>g.i.name).join('、')
+ if(!confirm('將「'+names+'」三張單品圖、體型與紮衣設定傳給 Google Gemini 生成一張寫實試穿示意。可能產生圖片 API 費用。確定送出一次？'))return
+ const token=fitToken
+ generating=true;$('generateFit').disabled=true
+ $('fitReport').textContent='生成中，請保持視窗開啟…'
+ try{
+  const r=await api('realFit',{consent:true,photos:garments.map(g=>fitJPEG(g.pic)),shape:$('shape').value,tuck:$('tuck').checked})
+  if(token!==fitToken)return
+  if(r.error)throw Error(r.error)
+  const img=new Image();img.src=r.image;await img.decode()
+  if(token!==fitToken)return
+  $('realImage').src=r.image;showReal(true)
+  $('downloadFit').hidden=$('compareFit').hidden=false
+  $('fitReport').textContent='已生成。人台微調不會改動這張圖。'
+ }catch(e){if(token===fitToken)$('fitReport').textContent=e.message+' 未自動重試。'}
+ finally{generating=false;$('generateFit').disabled=!s.ai}
+}
+$('compareFit').onclick=()=>showReal($('realImage').hidden)
+$('downloadFit').onclick=()=>{
+ const a=document.createElement('a');a.href=$('realImage').src;a.download='Wearly-AI.png';a.click()
+}
+
+const gpuCanvas=$('gpuView'),gpuCtx=gpuCanvas.getContext('2d')
+const maskPad=canvasFit(768,1024),ink=maskPad.getContext('2d')
+let sourceFrame=null,outputFrame=null,erase=false,stroke=null,gpuBusy=false,original=false,photoSeq=0
+let lowerFrame=null
+const maskHistory=[]
+function rememberMask(){
+ if(maskHistory.length>=5)maskHistory.shift()
+ maskHistory.push(ink.getImageData(0,0,768,1024))
+ $('undoMask').disabled=false
+}
+function forgetMask(){
+ maskHistory.length=0;$('undoMask').disabled=true
+}
+$('undoMask').onclick=()=>{
+ if(!maskHistory.length||outputFrame||gpuBusy)return
+ ink.putImageData(maskHistory.pop(),0,0)
+ $('undoMask').disabled=!maskHistory.length;gpuRender()
+}
+function longTarget(item){
+ return $('extendPants').checked && item.slot==='下身' && !/短褲|七分|五分|裙|shorts|cropped|skirt/i.test(item.name) && /長褲|牛仔褲|西裝褲|jeans|trousers|long pants/i.test(item.name)
+}
+$('autoMask').onclick=async()=>{
+ const el=$('gpuStatus')
+ if(gpuBusy)return
+ if(!sourceFrame){el.textContent='請先載入著裝照。';return}
+ if(outputFrame){el.textContent='按「用結果接著換」後再選取下一件。';return}
+ const seq=photoSeq,slot=gpuItem().i.slot
+ gpuBusy=true;$('gpuTools').disabled=true;$('openGPU').disabled=true
+ el.textContent='正在本機辨識'+slot+'…'
+ try{
+  const r=await api('autoMask',{person:sourceFrame.toDataURL('image/jpeg',.92),slot,longPants:longTarget(gpuItem().i),skirt:/裙|skirt/i.test(gpuItem().i.name)})
+  if(r.error)throw Error(r.error)
+  const im=new Image();im.src=r.mask;await im.decode()
+  if(seq!==photoSeq)return
+  if(im.naturalWidth!==768||im.naturalHeight!==1024)throw Error('遮罩尺寸不符，請手動塗選。')
+  const tmp=canvasFit(768,1024).getContext('2d')
+  tmp.drawImage(im,0,0)
+  const pixels=tmp.getImageData(0,0,768,1024),a=pixels.data
+  for(let n=0;n<a.length;n+=4){const v=a[n];a[n]=0;a[n+1]=189;a[n+2]=141;a[n+3]=v}
+  rememberMask();ink.putImageData(pixels,0,0);gpuRender()
+  el.textContent='已選取'+slot+'。請檢查袖口、腰線及手部，再按「本機生成一件」。'
+ }catch(e){if(seq===photoSeq)el.textContent=e.message}
+ finally{gpuBusy=false;$('gpuTools').disabled=false;$('openGPU').disabled=false}
+}
+function gpuRender(){
+ gpuCtx.fillStyle='#efede5';gpuCtx.fillRect(0,0,768,1024)
+ if(!sourceFrame){gpuCtx.fillStyle='#456453';gpuCtx.font='32px sans-serif';gpuCtx.textAlign='center';gpuCtx.fillText('載入著裝照後，在衣物上塗選',384,510);return}
+ gpuCtx.drawImage(outputFrame||sourceFrame,0,0,768,1024)
+ if(outputFrame&&+$('splitView').value>0){
+  const edge=Math.round(768*Number($('splitView').value)/100)
+  const ref=$('compareSource').value==='raw'&&outputFrame.rawFrame?outputFrame.rawFrame:$('compareSource').value==='lower'&&lowerFrame?lowerFrame:sourceFrame
+  gpuCtx.save();gpuCtx.beginPath();gpuCtx.rect(0,0,edge,1024);gpuCtx.clip()
+  gpuCtx.drawImage(ref,0,0,768,1024);gpuCtx.restore()
+  if(edge<768){gpuCtx.fillStyle='#fff';gpuCtx.fillRect(edge-2,0,4,1024)}
+ }
+ if(!outputFrame){gpuCtx.globalAlpha=.58;gpuCtx.drawImage(maskPad,0,0);gpuCtx.globalAlpha=1}
+}
+function clearGPU(keepHistory=false){
+ $('rawChoice').hidden=true
+ $('shapeReport').textContent=''
+ savedFitId=null; $('keepNote').textContent='';$('keepFit').disabled=false
+ $('fitScore').hidden=true
+ $('fitScore').disabled=false
+ $('scoreText').textContent=''
+ $('pairProgress').hidden=true
+ if(!keepHistory)forgetMask()
+ ink.clearRect(0,0,768,1024);stroke=null;erase=false;$('gpuErase').textContent='改用橡皮擦'
+ lowerFrame=null;$('lowerChoice').hidden=$('saveLower').hidden=true
+ $('compareSource').value='base';$('splitView').value=0
+ outputFrame=null;original=false;$('gpuActions').hidden=true;$('gpuCompare').textContent='查看對照';gpuRender()
+}
+function gpuItem(){return garments[Number($('gpuSlot').value)]}
+function chooseGPU(){
+ const g=gpuItem();$('gpuRef').src=g.pic.toDataURL();$('gpuName').textContent=g.i.name
+}
+$('openGPU').onclick=()=>{
+ if(gpuBusy)return
+ $('gpuSlot').replaceChildren(...garments.flatMap((g,j)=>g.i.slot==='鞋子'?[]:[new Option(g.i.slot,j)]))
+ $('gpuBoth').hidden=$('bothHint').hidden=$('gpuSlot').length!==2
+ $('batchFits').hidden=$('gpuBoth').hidden||batchChoices().length<2
+ chooseGPU();clearGPU();$('gpuRoom').showModal()
+}
+$('gpuSlot').onchange=()=>{chooseGPU();if(!outputFrame){clearGPU();$('gpuStatus').textContent='已切換單品，請重新自動選取或手動塗選。'}}
+$('gpuRoom').onclose=()=>{
+ photoSeq++;sourceFrame=null;clearGPU();$('gpuFile').value='';$('gpuStatus').textContent='請先載入著裝照。'
+}
+$('gpuFile').onchange=async()=>{
+ const file=$('gpuFile').files[0];if(!file)return
+ const seq=++photoSeq,url=URL.createObjectURL(file)
+ sourceFrame=null;clearGPU()
+ try{
+  const im=new Image();im.src=url;await im.decode()
+  if(seq!==photoSeq)return
+  const sc=Math.min(768/im.width,1024/im.height),w=im.width*sc,h=im.height*sc
+  sourceFrame=canvasFit(768,1024);const c=sourceFrame.getContext('2d')
+  c.fillStyle='#eeeae3';c.fillRect(0,0,768,1024);c.drawImage(im,(768-w)/2,(1024-h)/2,w,h)
+  $('gpuStatus').textContent=$('gpuBoth').hidden?'請自動選取或手動塗選。':'可直接一鍵換上下身，或先塗選生成單件。';gpuRender()
+ }catch{$('gpuStatus').textContent='照片讀取失敗。'}finally{URL.revokeObjectURL(url)}
+}
+$('gpuClear').onclick=()=>{if(!outputFrame&&sourceFrame){rememberMask();clearGPU(true)}else clearGPU()}
+$('gpuErase').onclick=()=>{erase=!erase;$('gpuErase').textContent=erase?'改用筆刷':'改用橡皮擦'}
+function markGPU(e){
+ const b=gpuCanvas.getBoundingClientRect(),x=(e.clientX-b.left)*768/b.width,y=(e.clientY-b.top)*1024/b.height
+ ink.globalCompositeOperation=erase?'destination-out':'source-over'
+ ink.lineCap='round';ink.lineWidth=+$('gpuBrush').value;ink.strokeStyle='#00bd8d'
+ ink.beginPath();ink.moveTo(...(stroke||[x-.1,y]));ink.lineTo(x,y);ink.stroke();stroke=[x,y];gpuRender()
+}
+gpuCanvas.onpointerdown=e=>{
+ if(!sourceFrame||gpuBusy||outputFrame)return
+ rememberMask();gpuCanvas.setPointerCapture(e.pointerId);stroke=null;markGPU(e)
+}
+gpuCanvas.onpointermove=e=>{if(stroke&&!gpuBusy&&gpuCanvas.hasPointerCapture(e.pointerId))markGPU(e)}
+gpuCanvas.onlostpointercapture=()=>stroke=null
+async function generatePair(frame,items,quality,request,paint,alive,pair){
+ let person=frame,previous=sourceFrame
+ for(const [j,slot] of ['下身','上衣'].entries()){
+  if(!alive())return
+  const target=items.find(g=>g.i.slot===slot)
+  if(!target)throw Error('請先準備上衣和下身。')
+  paint(2*j,'正在辨識'+slot)
+  const m=await request('autoMask',{person,slot,pair,longPants:longTarget(target.i),skirt:/裙|skirt/i.test(target.i.name)})
+  if(!alive())return
+  if(!m.mask)throw Error(m.error||'辨識失敗，請改用手動塗選。')
+  paint(2*j+1,'正在生成'+slot)
+  const r=await request('localVton',{person,mask:m.mask,cloth:localCloth(target.pic,person,m.mask),quality,slot,pair})
+  if(!alive())return
+  if(!r.image)throw Error(r.error||'未取得試穿圖。')
+  const raw=new Image();raw.src=r.image;await raw.decode()
+  if(!alive())return
+  const im=await finishCloth(raw,previous,m.mask)
+  previous=im
+  if(!alive())return
+  noteDetails(im,slot,pair)
+  paint(2*j+2,slot+'完成',im,r.stats,slot)
+  if(j===0){
+   const next=canvasFit(768,1024)
+   next.getContext('2d').drawImage(im,0,0,768,1024)
+   person=next.toDataURL('image/jpeg',.95)
+  }
+ }
+}
+$('gpuBoth').onclick=async()=>{
+ const report=$('gpuStatus')
+ if(gpuBusy)return
+ if(!sourceFrame){report.textContent='請先選擇著裝照。';return}
+ if(outputFrame){report.textContent='請先下載結果，按「清空塗選」回到原圖後再試。';return}
+ const seq=photoSeq,quality=$('gpuQuality').value,stats=[]
+ gpuBusy=true;$('gpuTools').disabled=true;$('openGPU').disabled=true
+ $('pairProgress').hidden=false;$('pairStats').textContent=''
+ try{
+  await generatePair(sourceFrame.toDataURL('image/jpeg',.95),garments,quality,api,(step,label,im,info,slot)=>{
+   $('pairSteps').value=step
+   report.textContent=label+(step===4?'，可與原圖比較。':'，請保持視窗開啟。')
+   if(im){
+    fitLabel=itemsLabel(slot==='下身'?[garments.find(g=>g.i.slot===slot)]:garments)
+    $('fitScore').hidden=!s.ai||slot!=='上衣'
+    if(slot==='下身')lowerFrame=im
+    else if(lowerFrame)$('lowerChoice').hidden=$('saveLower').hidden=false
+    $('rawChoice').hidden=!im.rawFrame;outputFrame=im;original=false;forgetMask();gpuRender()
+    $('gpuSlot').value=String(garments.findIndex(g=>g.i.slot===slot));chooseGPU()
+    $('gpuActions').hidden=false
+    if(info){
+     stats.push(slot+' '+info.peakMB+' / '+info.reservedMiB)
+     $('pairStats').textContent=info.size.join(' × ')+' · 各 '+info.steps+' 步 · 分配 / 預留峰值（MiB）　'+stats.join('　')
+    }
+   }
+  },()=>seq===photoSeq,crypto.randomUUID().replaceAll('-',''))
+ }catch(e){
+  if(seq===photoSeq)report.textContent=(outputFrame?'已保留下身結果，可下載或按「用結果接著換」手動處理上衣。':'')+e.message
+ }finally{gpuBusy=false;$('gpuTools').disabled=false;$('openGPU').disabled=false}
+}
+$('gpuRun').onclick=async()=>{
+ const report=$('gpuStatus')
+ if(!sourceFrame||gpuBusy){report.textContent='請先選照片。';return}
+ if(outputFrame){report.textContent='請先下載結果，再按「用結果接著換」或清空塗選。';return}
+ const mask=canvasFit(768,1024),mc=mask.getContext('2d')
+ const pixels=ink.getImageData(0,0,768,1024),a=pixels.data
+ let count=0
+ for(let i=0;i<a.length;i+=4){const v=a[i+3]>127?255:0;a[i]=a[i+1]=a[i+2]=v;a[i+3]=255;if(v)count++}
+ if(count<4000||count>585000){report.textContent='請塗選衣物範圍，避免太小或覆蓋整張照片。';return}
+ mc.putImageData(pixels,0,0)
+ const seq=photoSeq
+ $('pairProgress').hidden=true
+ gpuBusy=true;$('gpuTools').disabled=true;$('openGPU').disabled=true
+ report.textContent='正在本機 GPU 推論。請保持視窗開啟，關閉不會取消運算。'
+ try{
+  const person=sourceFrame.toDataURL('image/jpeg',.92),selection=mask.toDataURL()
+  const r=await api('localVton',{person,mask:selection,cloth:localCloth(gpuItem().pic,person,selection),quality:$('gpuQuality').value})
+  if(r.error)throw Error(r.error)
+  const raw=new Image();raw.src=r.image;await raw.decode()
+  if(seq!==photoSeq)return
+  const im=await finishCloth(raw,sourceFrame,mask)
+  if(seq!==photoSeq)return
+  noteDetails(im,gpuItem().i.slot,'single');$('rawChoice').hidden=!im.rawFrame
+  fitLabel=itemsLabel([gpuItem()]);outputFrame=im;original=false;$('fitScore').hidden=!s.ai;$('gpuActions').hidden=false;gpuRender()
+  forgetMask()
+  report.textContent=r.stats?'完成 '+r.stats.steps+' 步 · '+r.stats.size.join(' × ')+' · 顯存峰值 '+r.stats.peakMB+' MiB · 預留峰值 '+r.stats.reservedMiB+' MiB':'本機生成完成，可比較原圖、下載或繼續換裝。'
+ }catch(e){if(seq===photoSeq)report.textContent=e.message}
+ finally{gpuBusy=false;$('gpuTools').disabled=false;$('openGPU').disabled=false}
+}
+$('splitView').oninput=()=>{$('gpuCompare').textContent=+$('splitView').value?'查看結果':'查看對照';gpuRender()}
+$('compareSource').onchange=()=>{$('splitView').value=50;$('splitView').oninput()}
+$('gpuCompare').onclick=()=>{$('splitView').value=+$('splitView').value?0:100;$('splitView').oninput()}
+$('saveLower').onclick=()=>{if(!lowerFrame)return;const a=document.createElement('a');a.href=lowerFrame.src;a.download='Wearly-lower.png';a.click()}
+$('gpuContinue').onclick=()=>{
+ sourceFrame.getContext('2d').drawImage(outputFrame,0,0,768,1024)
+ $('gpuSlot').selectedIndex=($('gpuSlot').selectedIndex+1)%$('gpuSlot').length
+ chooseGPU();clearGPU();$('gpuStatus').textContent='請重新塗選下一件衣物。'
+}
+$('fitScore').onclick=async()=>{
+ const frame=outputFrame,button=$('fitScore'),box=$('scoreText')
+ if(!frame||gpuBusy||button.disabled||button.hidden)return
+ const q=$('q').value.slice(0,300),temp=Number($('temp').value)
+ if(!confirm('送出一張完整試穿結果縮圖（可能含臉與背景）、目前需求「'+q+'」及 '+temp+'°C 給 Gemini 評分？可能產生 API 費用。原圖、對照圖及日誌不會送出。'))return
+ button.disabled=true
+ box.textContent='正在評估這張成品…'
+ try{
+  const r=await api('fitScore',{consent:true,...(savedFitId?{albumId:savedFitId}:{photo:fitJPEG(frame)}),q,temp})
+  if(frame!==outputFrame)return
+  box.textContent=r.error||[r.total+' / 100 分 · '+temp+'°C','配色與層次 '+r.harmony+'/40　場合 '+r.occasion+'/35　氣溫 '+r.weather+'/25',r.why,'建議 · '+r.tip,'影像限制 · '+r.quality].join('\n')
+ }catch{if(frame===outputFrame)box.textContent='評分未完成，成品仍可下載。'}
+ finally{if(frame===outputFrame)button.disabled=false}
+}
+$('gpuSave').onclick=()=>{const a=document.createElement('a');a.href=outputFrame.src;a.download='Wearly-CatVTON.png';a.click()}
+</script><script src="/gallery.js"></script><script src="/week.js"></script><script src="/insights.js"></script><script src="/portrait.js"></script><script src="/tailor.js"></script><script src="/photo_pose.js"></script><script src="/mesh.js"></script></html>
