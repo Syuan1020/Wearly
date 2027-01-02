@@ -6,44 +6,104 @@ const depth=new Float32Array(W*H)
 const cache=new Map()
 let fabrics={},pending=0,scene=[]
 function sample(g){
- const c=g.pic,d=c.getContext('2d').getImageData(0,0,c.width,c.height)
+ const c=g.i.catalog&&g.pic===g.src&&g.preparedCut?g.preparedCut:g.pic
+ const d=c.getContext('2d').getImageData(0,0,c.width,c.height)
+ const isShoe=g.i.slot==='鞋子',singleShoe=isShoe&&$('pair').checked
+ const layout=isShoe?fittingShoeLayout(c===g.pic?g:{...g,pic:c}):null
+ const sidePhoto=singleShoe&&(layout?layout.side:c.width/c.height>1.55)
+ const approximate=c===g.approximateCut
+ const first=isShoe&&!sidePhoto?Math.floor(c.height*.40)*c.width*4:0
  let r=0,b=0,a=0,n=0
- for(let j=0;j<d.data.length;j+=4*Math.max(1,Math.floor(c.width*c.height/12000))){
+ for(let j=first;j<d.data.length;j+=4*Math.max(1,Math.floor(c.width*c.height/12000))){
   if(d.data[j+3]<175)continue
   r+=d.data[j];a+=d.data[j+1];b+=d.data[j+2];n++
  }
- const color=n?[r/n,a/n,b/n]:[125,134,129]
+ const color=approximate?g.approximateColor:n?[r/n,a/n,b/n]:[125,134,129]
  const name=g.i.name,description=name+' '+(g.i.tags||'')
  const fabric={name,sx:g.sx/100,sy:g.sy/100}
- const panel=(left,right,top=0,bottom=1)=>tailoring.panel(d,color,{left,right,top,bottom})
+ const panel=(left,right,top=0,bottom=1)=>approximate?{color}:tailoring.panel(d,color,{left,right,top,bottom})
  if(g.i.slot==='上衣'){
-  fabric.sleeveless=/背心|無袖|tank|sleeveless/i.test(description)
-  fabric.long=!/短袖|short sleeve/i.test(description)&&/長袖|外套|襯衫|毛衣|針織|jacket|sweater|long sleeve/i.test(description)
-  // Read the torso width at the lower hem, where the sleeves usually
-  // separate. Fall back to a proportional cut if the mask is unbroken.
-  const margin=fabric.sleeveless ? .04 : tailoring.shirtMargin(d)
-  fabric.body=panel(margin,1-margin,.015,.935)
+  const kind=garmentKind(g.i)
+  fabric.sleeveless=kind==='sleeveless'
+  fabric.long=kind==='long'
+  const silhouette=tailoring.topSilhouette(d,fabric.long)
+  fabric.cropped=/短版|\bcropped\b/i.test(description)||(fabric.long&&silhouette.hem<.71)
+  const margin=fabric.sleeveless ? .04 : silhouette.margin
+  // Sleeves may hang well past the torso in a flat-lay photo.
+  const torsoBottom=Math.max(.40,Math.min(.985,silhouette.hem-.018))
+  const torsoTop=Math.max(.015,silhouette.neckline)
+  fabric.body=panel(margin,1-margin,torsoTop,torsoBottom)
   if(!fabric.sleeveless){
    const cuff=fabric.long ? .88 : .4
-   fabric.sides=[panel(0,margin,.24,cuff),panel(1-margin,1,.24,cuff)]
+   fabric.sides=g.i.catalog&&!fabric.long
+    ?[panel(margin+.02,.46,.105,.37),panel(.54,1-margin-.02,.105,.37)]
+    :[panel(0,margin,.24,cuff),panel(1-margin,1,.24,cuff)]
   }
  }else if(g.i.slot==='下身'){
-  fabric.skirt=/裙|skirt/i.test(description)
-  fabric.short=/短褲|shorts/i.test(description)
+  const kind=garmentKind(g.i)
+  fabric.skirt=kind==='skirt'
+  fabric.short=kind==='shorts'
+  fabric.wide=g.i.catalog&&/寬褲|寬管|wide[- ]leg|wide legs|culottes?/i.test(description)
   if(fabric.skirt)fabric.body=panel(0,1,0,.97)
   else{
    const cuff=fabric.short ? .91 : .965
    fabric.sides=[panel(0,.5,0,cuff),panel(.5,1,0,cuff)]
   }
- }else{
-  // The fitting room already estimates this from the aspect ratio. Honour
-  // its manual override for wide photos containing two shoes.
-  if($('pair').checked){
-   const shoe=panel(0,1)
-   fabric.sides=[shoe,{...shoe,mirror:true}]
-  }else fabric.sides=[panel(0,.5),panel(.5,1)]
+ }else if(isShoe){
+  const style=shoeStyle(g.i)
+  const dark=(color[0]+color[1]+color[2])/3<82
+  const soleColor=dark||style==='loafer'?color.map(ch=>ch*.58+12):color.map(ch=>ch*.28+161)
+  Object.assign(fabric,{style,sidePhoto,sole:{color:soleColor}})
+  // The on-foot model is textured with the upper, below the opening in
+  // overhead product photos. Side photos already show the whole upper.
+  if(singleShoe){
+   const shoe=panel(0,1,sidePhoto?0:.29,1)
+   if(sidePhoto&&layout&&!layout.toeRight)shoe.mirror=true
+   fabric.sides=[shoe,sidePhoto?shoe:{...shoe,mirror:true}]
+  }else if(layout?.pair){
+   fabric.sides=layout.pair.map(piece=>{
+    const upper=piece.getContext('2d').getImageData(0,0,piece.width,piece.height)
+    return tailoring.panel(upper,color,{left:0,right:1,top:.13,bottom:1})
+   })
+  }else fabric.sides=[panel(0,.5,.29,1),panel(.5,1,.29,1)]
  }
  return fabric
+}
+// Lengthwise cross-sections from heel to toe: distance, half-width, upper height.
+const shoeSections=[
+ [-24,.35,4],[-23,8,18],[-18,13,29],[-9,15,35],[3,16,37],[16,18,32],
+ [30,20,26],[43,20,20],[54,19,16],[62,15,13],[67,8,9],[69,.35,3]
+]
+function buildShoe(shoe,foot,side,depthScale){
+ const [height,soleHeight]={
+  loafer:[.80,6],sneaker:[1.08,9],runner:[1.15,12],boot:[1.70,11]
+ }[shoe.style]
+ const width=clamp(shoe.sx,.65,1.45)
+ const length=1+(depthScale-1)*.45
+ const heightScale=height*clamp(shoe.sy,.65,1.45)
+ const floor=666
+ const shell=sole=>{
+  const rows=shoeSections.map(([z,radius,upper])=>{
+   const widthRadius=radius*width
+   const shaft=shoe.style==='boot'?57*Math.exp(-(((z+8)/22)**4)):0
+   const rise=shoe.style==='boot'?Math.max(upper*.98,shaft)*clamp(shoe.sy,.65,1.45):upper*heightScale
+   return [z,side*(foot+z*.055),sole?widthRadius*1.04:widthRadius,sole?soleHeight/2:rise]
+  })
+  const {points,faces}=tailoring.surface(rows,1,'off',0)
+  const posed=points.map(p=>{
+   const z=p.y
+   const toeLift=Math.max(0,z-46)*.11
+   const arch=sole?Math.sign(p.front)*Math.abs(p.front)**.38*soleHeight/2:Math.max(-.8,p.z)
+   return {
+    x:p.x,y:floor-toeLift-(sole?soleHeight/2:soleHeight)-arch,z:z*length,
+    u:shoe.sidePhoto?(z+24)/93:p.u,
+    v:shoe.sidePhoto?1-Math.max(0,p.front):(z+24)/93,
+    front:shoe.sidePhoto?1:p.front
+   }
+  })
+  return {points:posed,faces}
+ }
+ return [shell(false),shell(true)]
 }
 // Forward kinematics in model coordinates. Apply joint rotations to copies of the
 // relaxed cloth so the cached rest state and material coordinates never drift.
@@ -78,7 +138,7 @@ function rig(s,shoulderX,hip,seat){
  function move(p,part,side,cloth=false){
   const [raise,bend,swing,knee]=angles[side===1?0:1]
   let {x,y,z}=p
-  const v=p.v??y
+  const v=part==='foot'?650:p.v??y
   function pitch(origin,degrees){
    const t=degrees*rad,h=y-origin
    y=origin+Math.cos(t)*h-Math.sin(t)*z
@@ -94,7 +154,7 @@ function rig(s,shoulderX,hip,seat){
    x=side*(arm-6)+Math.cos(a)*u+Math.sin(a)*h
    y=root+Math.cos(a)*h-Math.sin(a)*u
    if(cloth)y+=Math.sin((v-elbow)*.48)*Math.exp(-(((v-elbow)/24)**2))*bend*.024
-  }else if(part==='leg'){
+  }else if(part==='leg'||part==='foot'){
    // Counter-rotate the ankle to keep the shoe level.
    pitch(632,(knee-swing)*smooth((v-607)/23))
    pitch(477,-knee*smooth((v-447)/60))
@@ -173,13 +233,15 @@ function render(){
  solid([[72,0,17,17],[s+19,0,21,22]])
  const waistX=front?clamp(front[2]*.46,hip*.64,hip*1.16):hip*.82
  const [zs,zc,zw,zh]=sideBands?sideBands.map(v=>clamp(.47*v,23,69)):[37,41,34,43]
+ const tucked=$('tuck').checked
+ const shirtEnd=top?(tucked?w-4:clamp(s+((top.cropped?w-28:w+30)-s)*top.sy,bust+16,seat+22)):null
  const body=[[s-4,0,18,20],[s+9,0,shoulderX*.89,zs*.85],[s+26,0,shoulderX,zs],[bust,0,chest,zc],[w-20,0,waistX,zw],[w,0,waistX,zw],[seat,0,hip,zh],[seat+26,0,hip*.79,zh*.77]]
  // End the covered body inside the garment so it cannot break through
  // when the trouser panels split or the sleeve rotates with the arm.
  if(bottom)body.splice(-2)
  if(top)body.splice(0,3)
  // Keep the midriff between a cropped or lifted hem and the waistband.
- if(!top||!bottom||top.sy<1||$('tuck').checked)solid(body)
+ if(!top||!bottom||tucked||shirtEnd<w+4)solid(body)
  const skirt=bottom?.skirt,short=bottom?.short
  const hem=bottom?clamp(w+((skirt?504:short?400:632)-w)*bottom.sy,seat+40,642):626
  const pad=bottom?clamp(E*.7+4+(bottom.sx-1)*30,3,25):0
@@ -192,7 +254,7 @@ function render(){
  if(top){
   part='shirt'
   const extra=clamp(6+E*.8+(top.sx-1)*36,4,30)
-  const end=$('tuck').checked?w-4:clamp(s+(w+30-s)*top.sy,bust+16,seat+22)
+  const end=shirtEnd
   const overlap=bottom&&end>w ? pad+5 : 0
   const width=Math.max(waistX+extra,hip+extra,hip+overlap)
   const bottomDepth=Math.max(zw,zh)+Math.max(extra+2,overlap)
@@ -235,7 +297,7 @@ function render(){
   if(!bottom||skirt||hem<637)solid(limb(legShape))
   if(bottom&&!skirt){
    const rad=Math.max(thigh,hip*.47)+pad
-   const ankleWidth=Math.max(ankle+5,rad-9)
+   const ankleWidth=Math.max(ankle+5,rad+(bottom.wide?1:-9))
    const waistRadius=(waistX+pad)/2,hipRadius=(hip+pad)/2
    const legRows=[[w-5,waistRadius,waistRadius,zw+pad],[w+6,waistRadius+1,waistRadius+1,zw+pad+2],
     [seat-10,hipRadius,hipRadius,zh+pad],[seat+17,leg,rad,Math.max(34,thighZ+4)+pad],
@@ -250,8 +312,24 @@ function render(){
    solid(limb(legRows),bottom,w-5,hem)
   }
   const foot=leg+7
-  solid(limb([[626,foot,14,18],[633,foot,17,20,1],[642,foot,18,26,7],
-   [650,foot,20,39,19],[656,foot,21,43,22],[663,foot,21,43,22],[666,foot,20,42,22]]),shoes,611,668)
+  if(shoes){
+   const key=JSON.stringify(['shoe',foot,side,D,shoes.style,shoes.sx,shoes.sy,shoes.sidePhoto])
+   let model=cache.get(key)
+   if(!model){
+    model=buildShoe(shoes,foot,side,D)
+    if(cache.size>=64)cache.clear()
+    cache.set(key,model)
+   }
+   const materials=[shoes.sides[side<0?0:1],shoes.sole]
+   for(const [n,{points,faces}] of model.entries()){
+    const posed={points:points.map(vertex=>skeleton.move(vertex,'foot',side)),faces}
+    meshes.push(posed)
+    layers.push([posed,materials[n],0,1])
+   }
+  }else{
+   solid(limb([[626,foot,14,18],[633,foot,17,20,1],[642,foot,18,26,7],
+    [650,foot,20,39,19],[656,foot,21,43,22],[663,foot,21,43,22],[666,foot,20,42,22]]))
+  }
  }
  $('fallReadout').textContent=fall.size?'衣襬平均下垂量（相對人台高度） '+Array.from(fall,([label,x])=>label+' '+(100*x.drop/645).toFixed(2)+'%').join(' · '):'僅顯示人台'
  scene=meshes
@@ -264,11 +342,20 @@ function render(){
  // Keep the footprint under the feet at each zoom and projected stride.
  const footZ=[skeleton.bones[1],skeleton.bones[3]].map(line=>line.at(-1).z)
  const spread=Math.abs(footZ[0]-footZ[1])*.5
- const cx=W/2+(footZ[0]+footZ[1])*.5*S*zoom,cy=floor*zoom+base
- const rx=zoom*(100-37*S*S+spread*Math.abs(S)),ry=zoom*10
- for(let y=Math.max(0,Math.floor(cy-ry));y<Math.min(H,cy+ry);y++)for(let x=Math.max(0,Math.floor(cx-rx));x<Math.min(W,cx+rx);x++){
-  const opacity=.19*Math.max(0,1-((x-cx)/rx)**2-((y-cy)/ry)**2)
-  for(let k=0;k<3;k++)pixels[(y*W+x)*4+k]*=1-opacity
+ const cy=floor*zoom+base
+ function groundShadow(cx,rx,ry,strength){
+  for(let y=Math.max(0,Math.floor(cy-ry));y<Math.min(H,cy+ry);y++)for(let x=Math.max(0,Math.floor(cx-rx));x<Math.min(W,cx+rx);x++){
+   const opacity=strength*Math.max(0,1-((x-cx)/rx)**2-((y-cy)/ry)**2)
+   for(let k=0;k<3;k++)pixels[(y*W+x)*4+k]*=1-opacity
+  }
+ }
+ const center=W/2+(footZ[0]+footZ[1])*.5*S*zoom
+ groundShadow(center,zoom*(100-37*S*S+spread*Math.abs(S)),zoom*10,.15)
+ if(shoes)for(const side of [-1,1]){
+  const foot=skeleton.move({x:side*(hip/2+8),y:666,z:23},'foot',side)
+  const x=W/2+(C*foot.x+S*foot.z)*zoom
+  const width=Math.hypot(23*C,47*S)*zoom
+  groundShadow(x,width,5*zoom,.24*Math.exp(-Math.max(0,floor-foot.y)*.10))
  }
  const camera=pt=>({x:pt.x*zoom,y:pt.y*zoom+base,z:pt.z*zoom,u:pt.u,v:pt.v,front:pt.front})
  for(const [mesh,...args] of layers){
@@ -294,7 +381,9 @@ function redraw(){
 $('openMesh').onclick=()=>{
  fabrics=Object.fromEntries(garments.map(g=>[g.i.slot,sample(g)]))
  $('meshLook').textContent=garments.map(g=>g.i.name).join(' · ')
- $('meshSource').textContent=activePerson()?.side?'雙照片模型 · 正面寬度與側面厚度':activePerson()?'正面輪廓 · 厚度為推估':'通用人台 · 可在照片建模載入全身照'
+ const source=activePerson()?.side?'雙照片模型 · 正面寬度與側面厚度':activePerson()?'正面輪廓 · 厚度為推估':'通用人台 · 可在照片建模載入全身照'
+ const simplified=garments.some(g=>g.approximateCut&&(g.pic===g.approximateCut||g.pic===g.src))
+ $('meshSource').textContent=source+(simplified?' · 部分單品採用版型示意':'')
  $('meshReset').click()
  turn(28)
  $('meshRoom').showModal()

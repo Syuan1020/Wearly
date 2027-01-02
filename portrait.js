@@ -7,17 +7,11 @@ async function photoData(file){
  const url=URL.createObjectURL(file)
  try{return await jpeg(url)}finally{URL.revokeObjectURL(url)}
 }
-$('file').onchange=async()=>{
- const file=$('file').files[0]
+$('file').onchange=()=>{
  resetSuggestions()
  $('addError').textContent=''
- if(editingItem){$('tagPreview').src=editingItem.photo;$('tagPreview').hidden=false}
- if(!file)return
- try{
-  const photo=await photoData(file)
-  if(file!==$('file').files[0])return
-  $('tagPreview').src=photo;$('tagPreview').hidden=false
- }catch{$('addError').textContent='無法讀取照片，請換一張。'}
+ if($('file').files.length&&!wardrobeCutChoice)$('itemCut').checked=true
+ previewWardrobePhoto()
 }
 $('add').addEventListener('close',resetSuggestions)
 $('localTag').onclick=async()=>{

@@ -113,20 +113,54 @@ const tailoring=(()=>{
    }
   }
  }
- function shirtMargin({width,height,data}){
-  const gaps=[]
-  for(let y=Math.floor(.64*height);y<.92*height;y++){
-   const mid=Math.floor(width/2)
-   for(const step of [-1,1]){
-    let x=mid
-    while(x>=0&&x<width&&data[(y*width+x)*4+3]>150)x+=step
-    const margin=Math.min(x+1,width-x)/width
-    if(margin>.1&&margin<.31)gaps.push(margin)
-   }
+ function median(values){
+  values.sort((a,b)=>a-b)
+  return values[Math.floor(values.length/2)]
+ }
+ function topSilhouette({width,height,data},longSleeves){
+  const opaque=(x,y)=>data[(y*width+x)*4+3]>160
+  const center=Math.floor(width/2),band=Math.max(1,Math.round(width*.09))
+  const hasTorso=y=>{
+   let count=0
+   for(let x=Math.max(0,center-band);x<=Math.min(width-1,center+band);x++)if(opaque(x,y))count++
+   return count>band
   }
-  if(gaps.length<height*.025)return .205
-  gaps.sort((a,b)=>a-b)
-  return Math.min(.29,gaps[Math.floor(gaps.length/2)]+.012)
+  // Ignore cuffs below the centre hem, even when sleeves touch the body above it.
+  let hem=height-1
+  while(hem>Math.floor(height*.36)&&!(hasTorso(hem)&&hasTorso(hem-1)))hem--
+  if(hem<=height*.36)hem=height-1
+  let neckline=0
+  const neckLimit=Math.floor(hem*.28)
+  while(neckline<neckLimit&&!(hasTorso(neckline)&&hasTorso(neckline+1)))neckline++
+  if(neckline===neckLimit)neckline=0
+  const widths=[],sleeveGaps=[]
+  for(let y=Math.floor(hem*.53);y<=Math.floor(hem*.88);y++){
+   if(!hasTorso(y))continue
+   let l=center,r=center
+   while(l>0&&opaque(l-1,y))l--
+   while(r+1<width&&opaque(r+1,y))r++
+   if(r-l+1>width*.35)widths.push(r-l+1)
+  }
+  for(let y=hem+2;y<Math.min(height,hem+Math.max(5,height*.16));y++){
+   let l=center,r=center
+   while(l>0&&!opaque(l,y))l--
+   while(r+1<width&&!opaque(r,y))r++
+   if(opaque(l,y)&&opaque(r,y)&&r-l>width*.36&&r-l<width*.83)sleeveGaps.push(r-l)
+  }
+  let torsoWidth=median(widths)??width*.83
+  if(longSleeves&&torsoWidth>width*.85)torsoWidth=(median(sleeveGaps)??width*.69)*1.03
+  const margin=Math.max(.04,Math.min(.30,(1-torsoWidth/width)/2))
+  return {neckline:neckline/height,hem:(hem+1)/height,torsoWidth,margin}
+ }
+ function waistbandWidth({width,height,data}){
+  const widths=[]
+  for(let y=Math.floor(height*.045);y<=Math.floor(height*.12);y++){
+   let left=0,right=width-1
+   while(left<width&&data[(y*width+left)*4+3]<160)left++
+   while(right>=left&&data[(y*width+right)*4+3]<160)right--
+   if(right-left+1>width*.46)widths.push(right-left+1)
+  }
+  return median(widths)??width*.86
  }
  // Build a separate front panel for each piece, trimming the cutout's outer
  // fringe. Keep photo coordinates independent of the camera and skeleton.
@@ -176,7 +210,7 @@ const tailoring=(()=>{
   return {width,height,front,rear}
  }
  function draw(mesh,C,S,depth,pixels,W,H,mat,start,end){
-  const {points,faces}=mesh,base=[206,190,165]
+  const {points,faces}=mesh,base=mat?.color||[206,190,165]
   for(const p of points){
    p.X=W/2+p.x*C+p.z*S;p.Z=p.z*C-p.x*S
    p.nx=p.ny=p.nz=0
@@ -207,7 +241,7 @@ const tailoring=(()=>{
     if(z<=depth[i])continue
     depth[i]=z
     const light=a.light*n+b.light*l+c.light*m
-    if(!mat){
+    if(!mat||mat.color){
      for(let ch=0;ch<3;ch++)pixels[4*i+ch]=light*base[ch]
      continue
     }
@@ -257,7 +291,7 @@ const tailoring=(()=>{
   })
   return out.join('\n')
  }
- return {surface,draw,obj,panel,shirtMargin,joinWaist,drape,contactShadows}
+ return {surface,draw,obj,panel,topSilhouette,waistbandWidth,joinWaist,drape,contactShadows}
 })()
 
 // Restore the previous frame outside the mask and use bounded luminance sharpening inside.

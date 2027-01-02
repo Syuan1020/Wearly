@@ -1,4 +1,4 @@
-import json, os, sqlite3, uuid, re, webbrowser, threading
+import base64, json, os, sqlite3, uuid, re, webbrowser, threading
 from pathlib import Path
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
 from urllib.request import Request, urlopen
@@ -569,6 +569,25 @@ def action(s,p):
         slot, name, tags = p['slot'], p['name'].strip(), p['tags']
         if slot not in OUTFIT_SLOTS or not name or not re.fullmatch(r'data:image/jpeg;base64,[A-Za-z0-9+/]+={0,2}', photo):
             raise ValueError('請確認衣物名稱、分類和照片。')
+        if 'cutPhoto' in p:
+            cut = p['cutPhoto']
+            if (not isinstance(cut, str) or len(cut) > 1_500_000
+                    or (cut and not re.fullmatch(r'data:image/png;base64,[A-Za-z0-9+/]+={0,2}', cut))):
+                raise ValueError('去背照片格式有誤。')
+            if cut:
+                data = base64.b64decode(cut.split(',', 1)[1], validate=True)
+                if (len(data) < 33 or data[:16] != b'\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR'
+                        or not all(1 <= int.from_bytes(data[n:n+4], 'big') <= 528 for n in (16, 20))
+                        or data[25] not in (4, 6)):
+                    raise ValueError('去背照片格式有誤。')
+                garment['cutPhoto'] = cut
+                garment['cutVersion'] = 2
+            else:
+                garment.pop('cutPhoto', None)
+                garment.pop('cutVersion', None)
+        elif 'photo' in p:
+            garment.pop('cutPhoto', None)
+            garment.pop('cutVersion', None)
         garment.update(name=name[:50], slot=slot, tags=tags[:100], photo=photo)
         if op == 'add':
             s['items'].insert(0, garment)

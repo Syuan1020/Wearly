@@ -579,6 +579,36 @@ class Tests(unittest.TestCase):
         self.assertIn('已移除',self.post('favoriteLook',ids=ids)['error'])
         self.assertFalse(self.post('unfavorite',ids=ids)['logs'])
 
+    def test_wardrobe_cut_photo_preserves_and_replaces_original(self):
+        import base64
+        import struct
+        import zlib
+
+        def chunk(name, data):
+            return struct.pack('>I', len(data)) + name + data + struct.pack('>I', zlib.crc32(name + data))
+
+        png = (b'\x89PNG\r\n\x1a\n' + chunk(b'IHDR', struct.pack('>IIBBBBB', 1, 1, 8, 6, 0, 0, 0))
+               + chunk(b'IDAT', zlib.compress(b'\x00\xff\x00\x00\x00')) + chunk(b'IEND', b''))
+        cut = 'data:image/png;base64,' + base64.b64encode(png).decode('ascii')
+        original = 'data:image/jpeg;base64,AA=='
+        fields = dict(name='白襯衫', slot='上衣', tags='正式')
+        created = self.post('add', **fields, photo=original, cutPhoto=cut)['items'][0]
+        key = created['id']
+        self.assertEqual((created['photo'], created['cutPhoto']), (original, cut))
+        self.assertEqual(created['cutVersion'], 2)
+        edited = self.post('editItem', id=key, **fields)['items'][0]
+        self.assertEqual(edited['cutPhoto'], cut)
+        cleared = self.post('editItem', id=key, **fields, cutPhoto='')['items'][0]
+        self.assertNotIn('cutPhoto', cleared)
+        self.assertNotIn('cutVersion', cleared)
+        self.assertEqual(cleared['photo'], original)
+        self.post('editItem', id=key, **fields, cutPhoto=cut)
+        replacement = 'data:image/jpeg;base64,AQ=='
+        replaced = self.post('editItem', id=key, **fields, photo=replacement)['items'][0]
+        self.assertEqual(replaced['photo'], replacement)
+        self.assertNotIn('cutPhoto', replaced)
+        self.assertNotIn('cutVersion', replaced)
+
     def test_cancel_favorite_replays_remaining_bounded_feedback(self):
         ids=['0','3','6']
         self.post('log',ids=ids,kind='收藏')
