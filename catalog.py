@@ -7,6 +7,7 @@ import vision
 
 ROOT=Path(__file__).resolve().parent
 DB=ROOT/'catalog.db'
+TEXT_SAMPLE_MODEL='hm-sample-text'
 ZONES={'Garment Upper body':'上衣','Garment Lower body':'下身','Shoes':'鞋子'}
 TYPES={'上衣':{'Shirt','T-shirt','Sweater','Blouse','Top','Polo shirt','Hoodie'},
        '下身':{'Trousers','Skirt','Shorts','Jeans'},

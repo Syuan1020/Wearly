@@ -51,7 +51,14 @@ summary{cursor:pointer;font-weight:600}
 .outerwear-card .outerwear-controls{flex:1;min-width:0}.outerwear-card label{margin:0 0 4px;font-weight:700}
 .outerwear-card select{display:block;width:100%;max-width:320px;padding:7px 10px;background:#fff}
 .outerwear-card b,.outerwear-card small{display:block}
-#tagPreview{width:100%;height:160px;object-fit:contain;background:#f6f6f1;border-radius:14px;margin-bottom:12px}
+img.photo,#tagPreview{object-fit:scale-down}
+img.photo{display:block}
+#tagPreview{width:100%;height:160px;background:#f6f6f1;border-radius:14px;margin-bottom:12px}
+#tagPreview.cut-preview{background:#f6f6f1 repeating-conic-gradient(#e6e9df 0% 25%,transparent 0% 50%) 50%/16px 16px}
+#itemCut{width:auto;margin-inline-end:6px}#itemCutStatus{display:block;margin-bottom:12px}
+.catalog-pagination{justify-content:center;margin-top:20px}
+.catalog-pagination button:disabled{cursor:default;pointer-events:none}
+#range{min-width:2ch;text-align:center;color:#214a37;font-weight:700;font-variant-numeric:tabular-nums}
 #candidates{margin-top:10px;gap:6px}#candidates button{padding:7px 10px}
 #add{width:min(540px,95vw);max-height:92dvh}
 #studio .paper{align-self:start;position:sticky;top:0}
@@ -104,7 +111,7 @@ summary{cursor:pointer;font-weight:600}
 <div class="bar"><h1>探索單品</h1><small><a href="https://huggingface.co/datasets/tomytjandra/h-and-m-fashion-caption" target="_blank" rel="noopener">H&M 歷史商品</a>（依說明分類） · <a href="https://huggingface.co/datasets/ashraq/fashion-product-images-small" target="_blank" rel="noopener">補充鞋款 FPI</a>（低解析度） · 圖片已縮放</small></div>
 <form id="browse" class="line"><input id="term" style="flex:1;min-width:145px" placeholder="試試 blue jeans 或 白色襯衫" maxlength="100"><select id="zone" aria-label="商品分類" onchange="browsePage(0)"><option value="">全部</option><option>上衣</option><option>下身</option><option>鞋子</option></select><button class="primary">搜尋</button></form>
 <p id="count" role="status"></p><div class="grid" id="goods"></div>
-<div class="bar" style="margin-top:20px"><button id="prev" onclick="browsePage(offset-12)">上一頁</button><small id="range"></small><button id="next" onclick="browsePage(offset+12)">下一頁</button></div>
+<div class="line catalog-pagination" id="catalogPagination" hidden aria-label="探索單品換頁"><button id="prev" type="button" onclick="browsePage(offset-catalogPageSize)" disabled>上一頁</button><small id="range" aria-live="polite"></small><button id="next" type="button" onclick="browsePage(offset+catalogPageSize)" disabled>下一頁</button></div>
 </section><section hidden><h1>穿搭筆記</h1><div class="layout"><aside>
 <form id="newNote"><label>來源名稱或網址<input style="width:100%" id="source" maxlength="500" placeholder="個人筆記"></label>
 <details id="extractBox" hidden><summary>從文章整理建議</summary>
@@ -122,7 +129,9 @@ summary{cursor:pointer;font-weight:600}
 <p id="status7" role="status"></p></div><div id="weekGrid" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(325px,100%),1fr));gap:16px;margin:18px 0"></div></section></main>
 <dialog id="add" aria-labelledby="itemFormTitle"><form id="form"><div class="bar"><h2 id="itemFormTitle">新增衣物</h2><button type="button" onclick="$('add').close()">關閉</button></div>
 <label>衣物照片<input id="file" required type="file" accept="image/jpeg,image/png,image/webp" aria-describedby="itemPhotoHint"></label><small id="itemPhotoHint" hidden>選擇新照片即可替換原照。</small>
-<img id="tagPreview" hidden alt="單品預覽"><div class="line"><button id="localTag" class="primary" type="button">本機辨識單品</button><button id="tag" hidden type="button" onclick="tagPhoto()">送到 Gemini 辨識</button></div><div id="candidates" class="line"></div>
+<img id="tagPreview" hidden alt="單品預覽">
+<label><input id="itemCut" type="checkbox" checked> 存入衣櫃時自動去背</label><small id="itemCutStatus" role="status" hidden></small>
+<div class="line"><button id="localTag" class="primary" type="button">本機辨識單品</button><button id="tag" hidden type="button" onclick="tagPhoto()">送到 Gemini 辨識</button></div><div id="candidates" class="line"></div>
 <label>名稱<input id="name" required maxlength="50" placeholder="例如：淺藍襯衫"></label><label>分類<select id="slot"><option>上衣</option><option>下身</option><option>鞋子</option><option>外套</option></select></label>
 <label>風格與適用天氣<input id="tags" maxlength="100" placeholder="簡約 韓系 正式 微涼" aria-describedby="outerwearTagHint"></label>
 <small id="outerwearTagHint" hidden>可加上「薄款」、「保暖」或「防潑水」標籤，讓天氣搭配更貼近這件外套。</small>
@@ -253,9 +262,19 @@ const item=id=>s.items.find(i=>i.id===id)||data?.products?.find(i=>i.id===id)
 function toast(t){$('msg').textContent=t;clearTimeout(timer);timer=setTimeout(()=>$('msg').textContent='',3400)}
 window.onunhandledrejection=e=>toast(e.reason.message||'請重新啟動本機服務')
 async function api(op,v={}){const r=await fetch('/api',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({op,...v})});if(!r.ok)throw Error('操作失敗，請檢查資料或連線');return r.json()}
-function photo(i){return '<div role="img" aria-label="'+esc(i.name)+'" class="photo" style="background-image:url('+(i.photo||'/items.png')+');'+(i.photo?'':'background-size:300%;background-position:'+i.id%3*50+'% '+Math.floor(i.id/3)*50+'%')+'"></div>'}
+function photo(i){
+ if(i.photo){
+  const oldCut=i.cutPhoto&&!hasFramedCut(i)
+  const src=hasFramedCut(i)?i.cutPhoto:i.photo
+  const refresh=oldCut?' data-refresh-cut="'+esc(i.id)+'" onload="refreshOldCut(this)"':''
+  return `<img class="photo" alt="${esc(i.name)}" src="${esc(src)}"${refresh}>`
+ }
+ return `<div role="img" aria-label="${esc(i.name)}" class="photo" style="background-image:url(/items.png);background-size:300%;background-position:${i.id%3*50}% ${Math.floor(i.id/3)*50}%"></div>`
+}
+function hasFramedCut(item){return item.cutVersion===2&&Boolean(item.cutPhoto)}
 function page(n){document.querySelectorAll('section').forEach((el,j)=>el.hidden=n!==j);document.querySelectorAll('nav button').forEach((b,j)=>b.classList.toggle('on',j===n));if(n===0)refreshManual();if(n===1)wardrobe();if(n===2)journal();if(n===3)browsePage(0);if(n===4)showNotes();if(n===5)renderWeek();window.scrollTo(0,0)}
 let editingItem=null
+let wardrobePhotoJob=null,wardrobePreviewId=0,wardrobeCutChoice=false
 const outfitSlots=['上衣','下身','鞋子','外套']
 const outerwearSlot=outfitSlots.at(-1)
 function updateOuterwearHint(){$('outerwearTagHint').hidden=$('slot').value!==outerwearSlot}
@@ -265,15 +284,50 @@ function openItemForm(id){
  const existing=id?s.items.find(i=>i.id===id):null
  if(id&&(!existing?.photo||existing.catalog))return
  editingItem=existing
+ wardrobePhotoJob=null
+ wardrobeCutChoice=false
  $('form').reset();resetSuggestions();$('addError').textContent=''
+ $('itemCut').checked=!existing||!!existing.cutPhoto
  $('itemFormTitle').textContent=existing?'編輯衣物':'新增衣物'
  $('saveItem').textContent=existing?'儲存修改':'存入衣櫃'
  $('file').required=!existing;$('itemPhotoHint').hidden=!existing
  if(existing){
   for(const key of ['name','slot','tags'])$(key).value=existing[key]
-  $('tagPreview').src=existing.photo;$('tagPreview').hidden=false
  }
- updateOuterwearHint();$('add').showModal()
+ updateOuterwearHint();$('add').showModal();previewWardrobePhoto()
+}
+function selectedWardrobePhoto(){
+ const file=$('file').files[0],existing=editingItem
+ const source=file||existing?.photo
+ if(!source)return null
+ if(wardrobePhotoJob?.source!==source){
+  const pending=file?readWardrobePhoto(file):prepareWardrobePhoto(existing)
+  wardrobePhotoJob={source,pending}
+ }
+ return wardrobePhotoJob.pending
+}
+async function previewWardrobePhoto(){
+ const ticket=++wardrobePreviewId,preview=$('tagPreview'),status=$('itemCutStatus')
+ const pending=selectedWardrobePhoto()
+ preview.hidden=true
+ status.hidden=!pending
+ if(!pending)return
+ status.textContent='正在準備照片…'
+ try{
+  const prepared=await pending
+  if(ticket!==wardrobePreviewId||!$('add').open)return
+  const auto=$('itemCut').checked,cut=auto&&prepared.cutPhoto
+  preview.src=cut||prepared.photo
+  preview.classList.toggle('cut-preview',Boolean(cut))
+  preview.hidden=false
+  status.textContent=cut?'已去背，可取消勾選查看原照。':auto?'無法辨識清楚的背景，儲存時會使用原照。':'儲存時會使用原照。'
+ }catch{
+  if(ticket===wardrobePreviewId&&$('add').open)status.textContent='無法讀取照片，請換一張。'
+ }
+}
+$('itemCut').onchange=()=>{
+ wardrobeCutChoice=true
+ return previewWardrobePhoto()
 }
 async function jpeg(src,i){
  const img=new Image();img.src=src;await img.decode()
@@ -282,6 +336,10 @@ async function jpeg(src,i){
  ctx.drawImage(img,i?i.id%3*w:0,i?Math.floor(i.id/3)*h:0,w,h,0,0,canvas.width,canvas.height);return canvas.toDataURL('image/jpeg',.83)
 }
 $('add').addEventListener('cancel',e=>{if($('saveItem').disabled)e.preventDefault()})
+$('add').addEventListener('close',()=>{
+ wardrobePhotoJob=null;wardrobePreviewId++
+ $('itemCutStatus').hidden=true
+})
 $('form').onsubmit=async e=>{
  e.preventDefault()
  if($('saveItem').disabled)return
@@ -293,14 +351,16 @@ $('form').onsubmit=async e=>{
  $('saveItem').disabled=$('form').inert=true
  $('addError').textContent='儲存中…'
  try{
-  if(file)fields.photo=await photoData(file)
+  const prepared=await selectedWardrobePhoto()
+  if(file)fields.photo=prepared.photo
+  fields.cutPhoto=$('itemCut').checked?prepared.cutPhoto:''
   s=existing?await api('editItem',{...fields,id:existing.id}):await api('add',fields)
   if(existing&&existing.slot!==fields.slot&&locks[existing.slot]===existing.id)delete locks[existing.slot]
   $('add').close()
   if(!existing)$('filter').value='全部'
   else if($('filter').value!=='全部')$('filter').value=fields.slot
   clearSearch();page(1);plan()
-  if(existing)toast('已儲存衣物修改')
+  toast(existing?'已儲存衣物修改':'已存入衣櫃')
  }catch{$('addError').textContent='儲存失敗，請確認照片與本機服務。'}
  finally{$('saveItem').disabled=$('form').inert=false}
 }
@@ -326,21 +386,26 @@ function wardrobe(){
  return '<h2>'+title+' · '+a.length+'</h2><div class="grid">'+a.map(i=>`<div class="tile">${photo(i)}<b>${esc(i.name)}</b><small>${esc(i.tags)}</small><div><button onclick="searchItems('${i.id}')">找相似</button>${i.slot===outerwearSlot?'':`<button onclick="fitting(['${i.id}'])">去背預覽</button>`}${i.wash?'':`<button onclick="pin('${i.id}')">用這件搭</button>`}<button onclick="modify('wash','${i.id}')">${i.wash?'洗好了':'送洗'}</button>${n?'':`<button onclick="openItemForm('${i.id}')">編輯</button><button onclick="modify('delete','${i.id}')">刪除</button>`}</div></div>`).join('')+'</div>'+(a.length?'':'<p>這裡還沒有衣物。</p>')+'<br>'}).join('')
 }
 async function modify(op,id){if(op==='delete'&&!confirm('刪除這件衣物與照片？'))return;let i=item(id);s=await api(op,{id});if(locks[i.slot]===id)delete locks[i.slot];wardrobe();plan()}
+const catalogPageSize=12
 let offset=0,browseId=0
 $('browse').onsubmit=e=>{e.preventDefault();browsePage(0)}
 async function browsePage(start){
  const id=++browseId
- $('count').textContent='正在讀取商品…';$('goods').innerHTML='';$('range').textContent=''
+ $('count').textContent='正在讀取商品…';$('goods').innerHTML=''
  $('next').disabled=$('prev').disabled=true
  try{
  const r=await api('catalog',{text:$('term').value,slot:$('zone').value,offset:start})
  if(id!==browseId)return
  offset=start
  $('count').textContent=r.total?('已建立 '+r.total+' 件商品索引 · '+r.mode+' · '+r.count+' 件結果'):'尚未匯入商品。請在 Closet 資料夾雙擊 import_hm.bat，完成後按搜尋。'
- $('goods').innerHTML=r.items.map(i=>`<div class="tile">${photo(i)}<b>${esc(i.name)}</b><small>${esc(i.tags)}</small><div><button onclick="trial('${i.id}')">用這件搭</button></div></div>`).join('')
+ $('goods').innerHTML=r.items.map(i=>`<div class="tile">${photo(i)}<b>${esc(i.name)}</b><div><button onclick="trial('${i.id}')">用這件搭</button></div></div>`).join('')
  $('prev').disabled=!start;$('next').disabled=start+r.items.length>=r.count
- $('range').textContent=r.count?(start+1)+' – '+(start+r.items.length)+' / '+r.count:''
- }catch{$('count').textContent='商品庫讀取失敗，請檢查匯入結果。'}
+ $('catalogPagination').hidden=!r.count
+ const pageNumber=Math.floor(start/catalogPageSize)+1
+ $('range').textContent=String(pageNumber)
+ $('range').setAttribute('aria-label','第 '+pageNumber+' 頁')
+ previewCatalogPhotos(r.items)
+ }catch{if(id===browseId)$('count').textContent='商品庫讀取失敗，請檢查匯入結果。'}
 }
 async function trial(id){
  s=await api('trial',{id});pin(id)
@@ -680,6 +745,331 @@ const stage=$('stage'),ctxFit=stage.getContext('2d')
 function canvasFit(w,h){
  const c=document.createElement('canvas');c.width=w;c.height=h;return c
 }
+async function decodeItemPhoto(src){
+ const img=new Image();img.src=src;await img.decode();return img
+}
+function resizedItemCanvas(im,limit){
+ const width=im.naturalWidth||im.width,height=im.naturalHeight||im.height
+ const scale=Math.min(1,limit/Math.max(width,height))
+ const canvas=canvasFit(Math.max(1,Math.round(width*scale)),Math.max(1,Math.round(height*scale)))
+ canvas.getContext('2d').drawImage(im,0,0,canvas.width,canvas.height)
+ return canvas
+}
+// Estimate the studio backdrop from all four edges so light falloff is
+// separated from the garment before the edge-connected flood fill.
+function studioBackground(pixels,w,h){
+ const sample=(side,k)=>Array.from({length:32},(_,i)=>{
+  const x=side===0?0:side===1?w-1:Math.floor((.04+.92*i/31)*(w-1))
+  const y=side===2?0:side===3?h-1:Math.floor((.04+.92*i/31)*(h-1))
+  return pixels[(y*w+x)*4+k]
+ }).sort((a,b)=>a-b)
+ const median=(side,k)=>sample(side,k)[16]
+ const models=[0,1,2].map(k=>{
+  const sides=[0,1,2,3].map(side=>median(side,k))
+  return {center:sides.reduce((sum,c)=>sum+c,0)/4,dx:sides[1]-sides[0],dy:sides[3]-sides[2]}
+ })
+ const distance=new Uint8Array(w*h),edge=[]
+ for(let y=0;y<h;y++)for(let x=0;x<w;x++){
+  const i=y*w+x,dx=x/Math.max(1,w-1)-.5,dy=y/Math.max(1,h-1)-.5
+  let difference=0
+  for(let k=0;k<3;k++){
+   const m=models[k]
+   difference=Math.max(difference,Math.abs(pixels[i*4+k]-m.center-dx*m.dx-dy*m.dy))
+  }
+  distance[i]=Math.round(difference)
+  if(!x||!y||x===w-1||y===h-1)edge.push(distance[i])
+ }
+ edge.sort((a,b)=>a-b)
+ const spread=edge[Math.floor(edge.length*.82)]
+ return {distance,spread}
+}
+function backgroundMask(distance,w,h,limit){
+ const area=w*h,mask=new Uint8Array(area).fill(255),queue=new Int32Array(area)
+ let end=0
+ const enqueue=i=>{
+  if(mask[i]&&distance[i]<=limit){mask[i]=0;queue[end++]=i}
+ }
+ for(let x=0;x<w;x++){enqueue(x);enqueue((h-1)*w+x)}
+ for(let y=1;y<h-1;y++){enqueue(y*w);enqueue(y*w+w-1)}
+ for(let j=0;j<end;j++){
+  const i=queue[j],x=i%w
+  if(x>0)enqueue(i-1)
+  if(x<w-1)enqueue(i+1)
+  if(i>=w)enqueue(i-w)
+  if(i<area-w)enqueue(i+w)
+ }
+ return mask
+}
+function cleanForeground(mask,w,h,parts){
+ const seen=new Uint8Array(mask.length),queue=new Int32Array(mask.length),components=[]
+ for(let i=0;i<mask.length;i++){
+  if(!mask[i]||seen[i])continue
+  let length=0
+  function visit(j){
+   if(mask[j]&&!seen[j]){seen[j]=1;queue[length++]=j}
+  }
+  visit(i)
+  for(let n=0;n<length;n++){
+   const k=queue[n],x=k%w
+   if(x)visit(k-1)
+   if(x<w-1)visit(k+1)
+   if(k>=w)visit(k-w)
+   if(k<mask.length-w)visit(k+w)
+  }
+  components.push(queue.slice(0,length))
+ }
+ const size=components.reduce((max,component)=>Math.max(max,component.length),0)
+ let count=0,left=w,right=-1,top=h,bottom=-1,border=0
+ for(const component of components){
+  if(component.length<Math.max(7,size*.025)){
+   for(const i of component)mask[i]=0
+   continue
+  }
+  count+=component.length
+  let partLeft=w,partRight=-1,partTop=h,partBottom=-1
+  for(const i of component){
+   const x=i%w,y=Math.floor(i/w)
+   left=Math.min(left,x);right=Math.max(right,x);top=Math.min(top,y);bottom=Math.max(bottom,y)
+   if(parts){
+    partLeft=Math.min(partLeft,x);partRight=Math.max(partRight,x)
+    partTop=Math.min(partTop,y);partBottom=Math.max(partBottom,y)
+   }
+   if(!x||x===w-1||!y||y===h-1)border++
+  }
+  if(parts)parts.push({pixels:component,x:partLeft,y:partTop,
+   width:partRight-partLeft+1,height:partBottom-partTop+1})
+ }
+ const spanX=right-left+1,spanY=bottom-top+1
+ const area=count/mask.length,density=count/Math.max(1,spanX*spanY)
+ return {area,density,border:border/Math.max(1,2*(w+h)-4),spanX,spanY,count}
+}
+function studioCutMask(p,w,h){
+ const {distance,spread}=studioBackground(p,w,h)
+ if(spread>20)return null
+ const base=Math.max(5,Math.min(15,spread+4))
+ const options=[base,base+4,Math.max(3,Math.round(base*.6))].map(limit=>{
+  const mask=backgroundMask(distance,w,h,limit)
+  const stats=cleanForeground(mask,w,h)
+  return {mask,stats,limit}
+ })
+ const acceptable=v=>{
+  const {area,density,border,spanX,spanY}=v.stats
+  return area>=.043&&area<=.87&&density>=.40&&border<=.045&&spanX>=w*.15&&spanY>=h*.12
+ }
+ const [normal,tighter,looser]=options
+ let pick=acceptable(normal)?normal:acceptable(looser)?looser:null
+ if(acceptable(tighter)&&((pick&&tighter.stats.count>=pick.stats.count*.82)||(!pick&&tighter.stats.count>=normal.stats.count*.77)))pick=tighter
+ if(!pick)return null
+ // Low-contrast fabric on an uneven background cannot be separated safely.
+ if(spread>=7){
+  let faint=0
+  for(let i=0;i<pick.mask.length;i++)if(pick.mask[i]&&distance[i]<=pick.limit+8)faint++
+  if(faint>pick.stats.count*.58)return null
+ }
+ return {mask:pick.mask,distance,limit:pick.limit}
+}
+function automaticCutCanvas(im){
+ const canvas=resizedItemCanvas(im,512),{width,height}=canvas
+ const ctx=canvas.getContext('2d'),pixels=ctx.getImageData(0,0,width,height)
+ let transparent=0
+ for(let i=3;i<pixels.data.length;i+=4)if(pixels.data[i]<128)transparent++
+ if(transparent>=width*height*.98)return null
+ if(transparent>width*height*.015)return canvas
+ const cut=studioCutMask(pixels.data,width,height)
+ if(!cut)return null
+ const {mask,distance,limit}=cut
+ for(let i=0;i<mask.length;i++){
+  const a=i*4+3,x=i%width
+  if(!mask[i]){pixels.data[a]=0;continue}
+  const edge=(x>0&&!mask[i-1])||(x<width-1&&!mask[i+1])||
+   (i>=width&&!mask[i-width])||(i<mask.length-width&&!mask[i+width])
+  // Only soften the edge pixels closest to the background colour.
+  if(edge)pixels.data[a]=Math.min(pixels.data[a],255,205+Math.max(0,distance[i]-limit)*8)
+ }
+ ctx.putImageData(pixels,0,0)
+ return canvas
+}
+function automaticCutPhoto(im){
+ return automaticCutCanvas(im)?.toDataURL('image/png')||''
+}
+async function cutPreviewFromSource(src){
+ try{return automaticCutPhoto(await decodeItemPhoto(src))}catch{return ''}
+}
+async function prepareWardrobePhoto(item){
+ const cutPhoto=hasFramedCut(item)?item.cutPhoto:await cutPreviewFromSource(item.photo)
+ return {photo:item.photo,cutPhoto}
+}
+async function readWardrobePhoto(file){
+ const url=URL.createObjectURL(file)
+ try{
+  const image=await decodeItemPhoto(url)
+  const original=resizedItemCanvas(image,800)
+  const ctx=original.getContext('2d')
+  ctx.globalCompositeOperation='destination-over'
+  ctx.fillStyle='#fff';ctx.fillRect(0,0,original.width,original.height)
+  let cutPhoto=''
+  try{cutPhoto=automaticCutPhoto(image)}catch{}
+  return {photo:original.toDataURL('image/jpeg',.83),cutPhoto}
+ }finally{URL.revokeObjectURL(url)}
+}
+const catalogCutPreviews=new Map()
+function showCutPreview(img,id){
+ const src=img.src
+ let entry=catalogCutPreviews.get(id)
+ if(entry?.src!==src){
+  if(catalogCutPreviews.size>=36)catalogCutPreviews.delete(catalogCutPreviews.keys().next().value)
+  entry={src,cut:cutPreviewFromSource(src)}
+  catalogCutPreviews.set(id,entry)
+ }
+ entry.cut.then(cut=>{if(cut&&img.isConnected&&img.src===src)img.src=cut})
+}
+function refreshOldCut(img){
+ const id=img.dataset.refreshCut
+ if(id){
+  delete img.dataset.refreshCut
+  showCutPreview(img,id)
+ }
+}
+function previewCatalogPhotos(items){
+ const photos=$('goods').querySelectorAll('img.photo')
+ items.forEach((item,i)=>{if(photos[i])showCutPreview(photos[i],item.id)})
+}
+function cropForFitting(canvas){
+ const pixels=canvas.getContext('2d').getImageData(0,0,canvas.width,canvas.height)
+ const bounds=segment(pixels.data,canvas.width,canvas.height,0)
+ if(!bounds)return null
+ const result=canvasFit(bounds.width,bounds.height)
+ result.getContext('2d').putImageData(pixels,-bounds.left,-bounds.top)
+ return result
+}
+function garmentKind(item){
+ const words=item.name+' '+(item.tags||'')
+ if(item.slot==='下身')return /裙|\bskirt\b/i.test(words)?'skirt':/短褲|\bshorts\b/i.test(words)?'shorts':'trousers'
+ if(/背心|無袖|sleeveless|tank top/i.test(words))return 'sleeveless'
+ if(/短袖|short[- ]sleeve/i.test(words))return 'short'
+ if(/長袖|襯衫|針織|毛衣|外套|long[- ]sleeve|sweater|blouse|jacket/i.test(words))return 'long'
+ return /\bshirt\b/i.test(words)&&!/\bt[ -]?shirt/i.test(words)?'long':'short'
+}
+function approximateCatalogCut(g){
+ const {width,height}=g.src,ctx=g.src.getContext('2d')
+ const {data}=ctx.getImageData(0,0,width,height)
+ const {distance}=studioBackground(data,width,height)
+ const kind=garmentKind(g.i),shoe=g.i.slot==='鞋子'
+ const samples=[]
+ for(let y=Math.floor(height*(shoe ? .51 : .31));y<height*(shoe ? .88 : .69);y+=2){
+  for(let x=Math.floor(width*.22);x<width*.78;x+=2){
+   if(kind==='trousers'&&x>width*.47&&x<width*.53)continue
+   const i=y*width+x
+   if(distance[i]>=5)samples.push(i)
+  }
+ }
+ const channels=[0,1,2].map(k=>{
+  const values=samples.map(i=>data[i*4+k]).sort((a,b)=>a-b)
+  return values.length?values[Math.floor(values.length*.5)]:200
+ })
+ const paths={
+  shoe:[156,68,'M 3 49 Q 8 38 29 35 Q 50 31 58 17 L 68 7 Q 75 3 91 10 Q 114 23 137 27 Q 153 30 154 48 L 153 60 Q 145 65 120 65 L 13 65 Q 2 64 3 49 Z'],
+  boot:[145,125,'M 7 88 Q 13 69 39 65 L 62 53 L 64 9 Q 69 3 80 4 L 118 7 Q 128 8 126 20 L 120 72 Q 130 77 138 90 L 140 115 Q 132 122 115 122 L 16 122 Q 4 122 7 88 Z'],
+  trousers:[124,285,'M 12 4 L 112 4 Q 121 39 118 75 L 114 281 L 71 281 L 62 109 L 52 281 L 9 281 L 5 75 Q 4 39 12 4 Z'],
+  shorts:[124,126,'M 12 4 L 112 4 Q 120 40 122 120 L 71 120 L 62 64 L 53 120 L 2 120 Q 4 40 12 4 Z'],
+  skirt:[124,155,'M 27 4 L 97 4 Q 109 72 122 150 Q 62 159 2 150 Q 16 69 27 4 Z'],
+  long:[175,175,'M 64 5 Q 87 28 111 5 L 145 16 Q 159 23 171 156 L 143 162 L 125 61 L 127 170 L 48 170 L 50 61 L 32 162 L 4 156 Q 15 23 30 16 Z'],
+  short:[168,138,'M 62 5 Q 84 28 106 5 L 140 15 Q 153 20 166 57 L 130 73 L 121 53 L 122 133 L 46 133 L 47 53 L 38 73 L 2 57 Q 15 20 28 15 Z'],
+  sleeveless:[104,148,'M 25 4 L 41 7 Q 51 35 63 7 L 79 4 Q 77 39 94 52 L 98 143 L 6 143 L 10 52 Q 27 39 25 4 Z']
+ }
+ const [w,h,d]=paths[shoe?(shoeStyle(g.i)==='boot'?'boot':'shoe'):kind]
+ const canvas=canvasFit(w,h),paint=canvas.getContext('2d')
+ const shade=paint.createLinearGradient(0,0,w,0)
+ shade.addColorStop(0,'rgb('+channels.map(x=>Math.round(x*.87)).join(',')+')')
+ shade.addColorStop(.45,'rgb('+channels.join(',')+')')
+ shade.addColorStop(1,'rgb('+channels.map(x=>Math.round(x*.91)).join(',')+')')
+ const outline=new Path2D(d)
+ paint.fillStyle=shade;paint.fill(outline)
+ paint.strokeStyle='#242c332a';paint.lineWidth=1.25;paint.stroke(outline)
+ g.approximateCut=canvas
+ g.approximateColor=channels
+ return canvas
+}
+const catalogShoeLayouts=new WeakMap()
+function dividePairedShoes(mask,w,h){
+ const pixels=[]
+ for(let i=0;i<mask.length;i++)if(mask[i])pixels.push(i)
+ if(pixels.length<32)return null
+ let best=null
+ // A studio pair can be staggered, so look for a diagonal gap too.
+ for(const slope of [-.85,-.55,-.28,0,.28,.55,.85]){
+  const padding=Math.ceil(Math.abs(slope)*h/2)+2
+  const bins=new Uint16Array(w+padding*2)
+  const position=i=>Math.round(i%w+slope*(Math.floor(i/w)-h/2))+padding
+  let left=bins.length,right=0
+  for(const i of pixels){const pos=position(i);bins[pos]++;left=Math.min(left,pos);right=Math.max(right,pos)}
+  const average=pixels.length/Math.max(1,right-left+1)
+  let preceding=0
+  for(let i=1;i<bins.length-1;i++){
+   preceding+=bins[i-1]
+   if(preceding<pixels.length*.27||preceding>pixels.length*.73)continue
+   const score=(bins[i-1]+bins[i]+bins[i+1])/(3*average)
+   if(score<.60&&(!best||score<best.score))best={position,cut:i,score}
+  }
+ }
+ if(!best)return null
+ const halves=[[],[]]
+ for(const i of pixels)halves[Number(best.position(i)>=best.cut)].push(i)
+ const parts=halves.map(indices=>{
+  let left=w,right=0,top=h,bottom=0
+  for(const i of indices){
+   const x=i%w,y=Math.floor(i/w)
+   left=Math.min(left,x);right=Math.max(right,x);top=Math.min(top,y);bottom=Math.max(bottom,y)
+  }
+  return {pixels:indices,x:left,y:top,width:right-left+1,height:bottom-top+1}
+ })
+ const [a,b]=parts
+ const separation=Math.abs(a.x+a.width/2-b.x-b.width/2)
+ if(separation<w*.18||parts.some(p=>p.width<w*.26||p.height<h*.42)||
+    Math.min(a.height,b.height)<Math.max(a.height,b.height)*.65)return null
+ return parts
+}
+function fittingShoeLayout(g){
+ const im=g.pic
+ if(!g.i.catalog)return null
+ if(catalogShoeLayouts.has(im))return catalogShoeLayouts.get(im)
+ const {width:w,height:h}=im,original=im.getContext('2d').getImageData(0,0,w,h)
+ const mask=new Uint8Array(w*h),parts=[]
+ for(let i=0;i<mask.length;i++)mask[i]=original.data[i*4+3]>=128?255:0
+ cleanForeground(mask,w,h,parts)
+ parts.sort((a,b)=>b.pixels.length-a.pixels.length)
+ const [first,second]=parts
+ const middle=p=>p.x+p.width/2
+ const separate=first&&second&&second.pixels.length>=first.pixels.length*.26&&
+  Math.abs(middle(first)-middle(second))>=w*.18
+ const mayBeStaggered=im!==g.approximateCut&&w/h>=.56&&w/h<1.25
+ const pairedParts=separate?[first,second]:mayBeStaggered?dividePairedShoes(mask,w,h):null
+ let pair=null
+ if(pairedParts){
+  pair=pairedParts.sort((a,b)=>middle(a)-middle(b)).map(p=>{
+   const part=canvasFit(p.width,p.height),ctx=part.getContext('2d')
+   const pixels=ctx.createImageData(p.width,p.height)
+   for(const i of p.pixels){
+    const x=i%w-p.x,y=Math.floor(i/w)-p.y
+    pixels.data.set(original.data.subarray(i*4,i*4+4),(y*p.width+x)*4)
+   }
+   ctx.putImageData(pixels,0,0)
+   return part
+  })
+ }
+ const side=!pair&&(im===g.approximateCut||w/h>=1.42||shoeStyle(g.i)==='boot'&&w/h>=1.08)
+ const heightAt=(a,b)=>{
+  let sum=0,count=0
+  for(let x=Math.floor(w*a);x<Math.floor(w*b);x++){
+   for(let y=0;y<h;y++)if(mask[y*w+x]){sum+=y;count++;break}
+  }
+  return count?sum/count:h/2
+ }
+ const toeRight=heightAt(.65,.84)>=heightAt(.16,.35)
+ const layout={pair,side,toeRight}
+ catalogShoeLayouts.set(im,layout)
+ return layout
+}
 function recut(g){
  const {src}=g,w=src.width,h=src.height,c=src.getContext('2d'),a=c.getImageData(0,0,w,h)
  const b=segment(a.data,w,h,g.cut)
@@ -692,16 +1082,38 @@ function recut(g){
 function defaults(g){
  g.useDeep=false
  Object.assign(g,{x:0,y:0,sx:100,sy:100,cut:/白色|白鞋|white|象牙白|純白/i.test(g.i.name+g.i.tags)?9:27})
+ if(g.preparedCut){
+  g.pic=g.preparedCut
+  g.warning=g.pic===g.approximateCut?'原照背景不易分離，先以單品色做版型預覽。':'使用已去背的單品照'
+  return
+ }
+ if(g.keepOriginal){
+  g.pic=g.src;g.cut=0;g.warning='背景不易辨識，已保留原照。可手動調整去背強度。'
+  return
+ }
  recut(g)
  while(g.removed>.89&&g.cut>2){g.cut=Math.floor(g.cut*.65);recut(g)}
 }
+function shoeStyle({name,tags}){
+ const text=name+' '+(tags||'')
+ if(/靴|boot/i.test(text))return 'boot'
+ if(/樂福|皮鞋|涼鞋|loafers?|sandals?/i.test(text))return 'loafer'
+ if(/跑鞋|運動鞋|running|trainers?/i.test(text))return 'runner'
+ return 'sneaker'
+}
 async function prepareGarment(i){
- const img=new Image()
- img.src=i.photo||await jpeg('/items.png',i)
- await img.decode()
- const src=canvasFit(img.naturalWidth,img.naturalHeight)
- src.getContext('2d').drawImage(img,0,0)
- const g={i,src};defaults(g);return g
+ const img=await decodeItemPhoto(i.photo||await jpeg('/items.png',i))
+ const src=resizedItemCanvas(img,800)
+ const g={i,src}
+ if(i.cutPhoto||i.catalog){
+  try{
+   const framed=hasFramedCut(i)?resizedItemCanvas(await decodeItemPhoto(i.cutPhoto),512):automaticCutCanvas(src)
+   if(framed)g.preparedCut=cropForFitting(framed)
+  }catch{}
+  if(!g.preparedCut&&i.catalog)g.preparedCut=approximateCatalogCut(g)
+  g.keepOriginal=!g.preparedCut
+ }
+ defaults(g);return g
 }
 async function fitting(ids,items=ids.map(item)){
  const token=++fitToken
@@ -716,12 +1128,16 @@ async function fitting(ids,items=ids.map(item)){
   garments=next;dragFit=null
   $('tuck').checked=false
   const shoe=next.find(g=>g.i.slot==='鞋子')
-  $('pair').checked=!!shoe&&(shoe.i.id.startsWith('fpi')||shoe.pic.width>shoe.pic.height*1.55)
+  const shoeRatio=shoe?shoe.pic.width/shoe.pic.height:1
+  const catalogShoes=shoe&&fittingShoeLayout(shoe)
+  $('pair').checked=!!shoe&&!catalogShoes?.pair&&(catalogShoes?.side||shoe.i.id.startsWith('fpi')||shoeRatio>1.55||shoeRatio<.56)
   $('pairLabel').hidden=!shoe
   $('layers').replaceChildren(...next.map((g,j)=>{
    const btn=document.createElement('button');btn.textContent=g.i.slot;btn.onclick=()=>editLayer(j);return btn
   }))
-  $('cutReport').textContent='';$('fitReport').textContent=''
+  const approximate=next.filter(g=>g.pic===g.approximateCut).map(g=>g.i.name)
+  $('cutReport').textContent=approximate.length?approximate.join('、')+'：使用版型與顏色預覽。':''
+  $('fitReport').textContent=''
   $('realImage').removeAttribute('src');$('realImage').hidden=true;stage.hidden=false
   $('downloadFit').hidden=$('compareFit').hidden=true
   $('realBox').hidden=next.length!==3
@@ -767,6 +1183,76 @@ function mannequin(c){
  form('M-16 85 L-17 106 Q-21 113 -59 124 Q-78 130 -66 175 L-48 246 Q-47 268 -59 296 Q-66 327 -43 340 L0 355 L43 340 Q66 327 59 296 Q47 268 48 246 L66 175 Q78 130 59 124 Q21 113 17 106 L16 85 Z')
  form('M0 21 C-34 21 -38 50 -29 76 Q-21 100 0 104 Q21 100 29 76 C38 50 34 21 0 21Z')
 }
+function paintShoes(c,g){
+ const im=g.pic,mirror=$('pair').checked
+ const layout=fittingShoeLayout(g)
+ if((layout?.side&&mirror)||(layout?.pair&&!mirror)){
+  c.save();c.translate(g.x,666+g.y)
+  const boot=shoeStyle(g.i)==='boot'
+  for(const side of [-1,1]){
+   const shoe=layout.side?im:layout.pair[side<0?0:1]
+   const width=(layout.side?78:48)*g.sx/100
+   const height=Math.min(boot?100:84,Math.max(30,width/(shoe.width/shoe.height)))*g.sy/100
+   c.save();c.translate(side*37,0)
+   if(layout.side){
+    const direction=layout.toeRight?1:-1
+    c.scale(side*direction,1)
+    const heel=layout.toeRight ? .23 : .77
+    c.drawImage(shoe,-width*heel,-height,width,height)
+   }else c.drawImage(shoe,-width/2,-height,width,height)
+   c.restore()
+  }
+  c.restore()
+  return
+ }
+ const style=shoeStyle(g.i),ratio=im.width/im.height
+ const [minHeight,maxHeight]={
+  loafer:[40,90],sneaker:[45,98],runner:[50,101],boot:[70,132]
+ }[style]
+ const width=mirror?67:140
+ const height=Math.min(maxHeight,Math.max(minHeight,width/ratio))
+ const w=width*g.sx/100,h=height*g.sy/100
+ const spread=mirror?Math.max(37,w/2+2):37*w/width
+
+ c.save()
+ // Keep the soles on the floor when the user changes the height.
+ c.translate(g.x,666+g.y)
+ c.fillStyle='#51463a26'
+ for(const x of [-spread,spread]){
+  c.beginPath()
+  c.ellipse(x,0,(mirror?w:w/2)*.44,4,0,0,2*Math.PI)
+  c.fill()
+ }
+ c.shadowColor='#3a302040';c.shadowBlur=5;c.shadowOffsetY=2
+ if(mirror){
+  c.drawImage(im,-spread-w/2,-h,w,h)
+  c.scale(-1,1)
+  c.drawImage(im,-spread-w/2,-h,w,h)
+ }else c.drawImage(im,-w/2,-h,w,h)
+ c.restore()
+}
+const flatFitMeasurements=new WeakMap()
+function flatGarmentSize(g){
+ const im=g.pic,upper=g.i.slot==='上衣',kind=garmentKind(g.i)
+ let measure=flatFitMeasurements.get(im)
+ if(!measure){
+  const pixels=im.getContext('2d').getImageData(0,0,im.width,im.height)
+  measure=upper?tailoring.topSilhouette(pixels,kind==='long').torsoWidth:tailoring.waistbandWidth(pixels)
+  flatFitMeasurements.set(im,measure)
+ }
+ // Use the same mannequin landmarks for both pieces. Sleeve span and
+ // trouser-leg flare are allowed to vary around the measured body widths.
+ const clamp=(value,min,max)=>Math.max(min,Math.min(max,value))
+ if(upper){
+  const cropped=kind!=='long'&&/短版|\bcropped\b/i.test(g.i.name+' '+g.i.tags)
+  const w=clamp(118*im.width/Math.max(1,measure),kind==='sleeveless'?110:140,235)
+  const target=kind==='long'?209:cropped?148:172
+  const natural=w*im.height/im.width
+  return {w,h:clamp(target*.63+natural*.37,target*.88,target*1.17),y:110}
+ }
+ const w=clamp(112*im.width/Math.max(1,measure),116,178)
+ return {w,h:kind==='shorts'?139:kind==='skirt'?194:348,y:269}
+}
 function paintFit(){
  const c=ctxFit,profile=activePerson(),shape=profile?1:+$('shape').value
  c.setTransform(2,0,0,2,0,0)
@@ -774,28 +1260,25 @@ function paintFit(){
  c.fillStyle='#dbd7cb';c.beginPath();c.ellipse(200,668,113,8,0,0,Math.PI*2);c.fill()
  c.save();c.translate(200,0);c.scale(shape||1,1)
  if(profile)drawPerson(c,profile);else if(shape)mannequin(c)
- const order=$('tuck').checked?['上衣','下身','鞋子']:['下身','上衣','鞋子']
+ const order=$('tuck').checked?['上衣','下身']:['下身','上衣']
+ const shoes=garments.find(g=>g.i.slot==='鞋子')
+ if(shoes?.i.catalog)order.unshift('鞋子')
+ else order.push('鞋子')
  for(const slot of order){
   const g=garments.find(x=>x.i.slot===slot)
   if(!g)continue
-  const im=g.pic,r=im.width/im.height
-  let w,h,y
-  if(slot==='上衣'){h=198;w=Math.min(254,Math.max(196,h*r));y=109}
-  if(slot==='下身'){
-   w=143;h=/短褲|shorts/i.test(g.i.name+g.i.tags)?136:/裙/.test(g.i.name)?Math.min(350,Math.max(138,w/r)):357;y=271
-  }
-  if(slot==='鞋子'){w=$('pair').checked?78:143;h=Math.min(80,Math.max(38,w/r));y=666-h}
+  if(slot==='鞋子'){paintShoes(c,g);continue}
+  const im=g.pic
+  let {w,h,y}=flatGarmentSize(g)
   let offset=0
-  if(profile&&slot!=='鞋子'){
+  if(profile){
    const box=personBox(profile,slot,w,h)
    offset=box.x;w=box.w;h=box.h;y=box.y
   }
   w*=g.sx/100;h*=g.sy/100
   c.save();c.translate(offset+g.x,y+g.y)
   c.shadowColor='#3a302025';c.shadowBlur=5;c.shadowOffsetY=3
-  if(slot==='鞋子'&&$('pair').checked){
-   c.drawImage(im,-38-w/2,0,w,h);c.scale(-1,1);c.drawImage(im,-38-w/2,0,w,h)
-  }else c.drawImage(im,-w/2,0,w,h)
+  c.drawImage(im,-w/2,0,w,h)
   c.restore()
  }
  c.restore()
